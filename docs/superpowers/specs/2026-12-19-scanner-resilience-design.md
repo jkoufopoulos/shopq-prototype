@@ -70,8 +70,10 @@ Change it to:
   `backendError`, any `5xx`, or a `429`) or **terminal** (everything else — bad request,
   insufficient permission, not found). Attach `error.retryable = true/false` to the thrown
   error so callers can branch without re-deriving classification.
-- On a retryable error, retry with exponential backoff + jitter: base 500ms, doubling each
-  attempt, capped at 8s, up to 5 attempts, honoring a `Retry-After` header if present. This
+- On a retryable error, retry with exponential backoff + jitter: base 1000ms (Google's own
+  guidance for Gmail API errors is "start retry periods at least one second after the error"),
+  doubling each attempt, capped at 16s, up to 5 attempts, honoring a `Retry-After` header if
+  present. This
   lives inside `gmailRequest()` itself so `searchMessages()`, `getMessageMetadata()`, and
   `getFullMessage()` all get it for free — no caller changes needed beyond reacting to
   `error.retryable` if every retry is exhausted.
