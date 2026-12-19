@@ -104,16 +104,18 @@ Today, `dateQuery = newer_than:${window_days}d` bounds the query to "within N da
 The incremental skip against `lastScan.internal_date_ms` happens client-side, after the
 metadata call already happened (`scanner.js:558`, `594-616`).
 
-Change: when `incremental` is true and a cursor exists, also add
-`after:<cursor_date>` to the query sent to `searchMessages()`, so Gmail's own index excludes
-already-scanned messages from the `messages.list` results entirely — no metadata call spent on
-them at all.
+Change: when `incremental` is true and a cursor exists, also add `after:<epoch_seconds>` to the
+query sent to `searchMessages()` — Gmail's search accepts a Unix-seconds value directly for
+`after:`/`before:` (confirmed against Gmail API docs: the day-form `after:YYYY/MM/DD` is
+PST-midnight-based, but passing seconds instead avoids that timezone interpretation entirely),
+so Gmail's own index excludes already-scanned messages from the `messages.list` results
+entirely — no metadata call spent on them at all.
 
-Gmail's `after:`/`before:` search operators are day-granular, not second-precision, so this is
-an *optimization*, not a correctness guarantee on its own — a message from earlier the same day
-as the cursor could still come back. The existing `internal_date_ms` comparison
-(`scanner.js:610-616`) stays in place as the precise correctness backstop; it just stops being
-the primary (and expensive) filter.
+The one rounding edge: `internal_date_ms` is milliseconds, the query needs whole seconds, so
+`Math.floor(internal_date_ms / 1000)` truncates sub-second precision — a message in the same
+second as the cursor could theoretically fall on either side of a rounding boundary. The
+existing `internal_date_ms` comparison (`scanner.js:610-616`) stays in place as the exact
+correctness backstop for that sliver; it just stops being the primary (and expensive) filter.
 
 ### Fix 4 — Chunked, checkpointed execution across scan cycles
 
