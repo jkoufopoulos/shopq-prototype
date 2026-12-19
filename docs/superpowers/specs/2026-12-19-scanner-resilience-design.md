@@ -73,8 +73,7 @@ Change it to:
 - On a retryable error, retry with exponential backoff + jitter: base 1000ms (Google's own
   guidance for Gmail API errors is "start retry periods at least one second after the error"),
   doubling each attempt, capped at 16s, up to 5 attempts, honoring a `Retry-After` header if
-  present. This
-  lives inside `gmailRequest()` itself so `searchMessages()`, `getMessageMetadata()`, and
+  present. This lives inside `gmailRequest()` itself so `searchMessages()`, `getMessageMetadata()`, and
   `getFullMessage()` all get it for free — no caller changes needed beyond reacting to
   `error.retryable` if every retry is exhausted.
 
@@ -118,29 +117,56 @@ the primary (and expensive) filter.
 
 ### Fix 4 — Chunked, checkpointed execution across scan cycles
 
-Cap the number of new messages processed per `scanPurchases()` invocation
-(`MAX_MESSAGES_PER_SCAN_CYCLE`, new config value — starting point 150). When the cap is hit:
+**Important correction from the original draft of this spec:** the natural-seeming approach —
+"advance `internal_date_ms` to wherever the cap stopped" — doesn't work, because
+`internal_date_ms` already has fixed, different semantics: *skip anything older than this*
+(`scanner.js:610-616`), used to mean *"everything before this point is already fully scanned."*
+That's exactly backwards for resuming a partial historical backfill, where the messages already
+handled are the *newest* ones in the candidate set and the remainder to resume is *older*.
+Reusing the same field for both would make routine incremental scans skip mail they haven't
+actually seen yet. These need to stay two separate mechanisms:
 
-- Stop the collect loop, checkpoint `updateLastScanState()` with the date of the last message
-  actually handled (same mechanism already used for backend-batch checkpointing, just invoked
-  one layer earlier).
-- Return a result indicating the scan is partial (`stats.capped: true`).
-- Rely on the next naturally-occurring trigger to continue — which Fix 3 makes cheap, since
-  the query itself now starts past the checkpoint.
+- **Routine incremental skip** (`internal_date_ms`, Fix 3): unchanged semantics, now pushed into
+  the search query for efficiency. Still only ever moves forward in wall-clock time.
+- **Backfill progress**: tracked using the *existing* per-message `processed_email_ids` map
+  (`isEmailProcessed()` / `markEmailProcessed()`, `modules/storage/store.js`) — already the
+  authoritative record of "is this specific message done," already consulted on every candidate
+  (`scanner.js:619-622`), and already correctly populated by Fix 2. No new cursor needed for
+  this part; it already works, once Fix 2 stops polluting it with retryable failures.
 
-**The window-size gap this creates, and how it's closed:** `triggerScan()` currently picks a
-fixed `window_days` per trigger type — `FULL=60`, `FOCUS=7`, `PERIODIC=3`, `MANUAL=30`
-(`refresh.js`, `config.js`). If a 60-day backfill gets capped partway through, the *next*
-trigger to fire might be the 45-minute periodic alarm with only a 3-day window — which would
-never reach back far enough to finish the backlog, silently stranding it.
+So the cap in Fix 4 applies specifically to the **expensive** half of the collect loop — full
+body fetch + hand-off to the backend extraction pipeline, i.e. how many messages get pushed
+onto `emailsForBackend` — not to how many candidates get a cheap metadata lookup. Concretely:
+
+- Metadata fetch + local filter still run across every message `messages.list` returns for the
+  window (protected by Fix 1's backoff, so a few hundred metadata calls degrade gracefully
+  instead of catastrophically). This is also what keeps `isEmailProcessed()` doing its job on
+  resume: a message handled in a prior capped cycle gets its metadata re-fetched (small, cheap,
+  backoff-protected) and is then correctly skipped before ever reaching a body fetch.
+- Once `emailsForBackend.length` reaches `MAX_MESSAGES_PER_SCAN_CYCLE` (new config value,
+  starting point 150), stop the collect loop, set `stats.capped = true`, and proceed to Phase 2
+  (send whatever was collected) as normal.
+- Critically: **do not** call the completion-time `updateLastScanState(now, now, window_days)`
+  (`scanner.js:803-804`) when `capped` is true. That call means "everything in this window up
+  to right now is fully handled," which is false while a backfill is still in progress — it
+  would incorrectly fast-forward the routine incremental cursor past content that hasn't been
+  body-fetched yet. Only call it when the collect loop reached the end of the candidate set
+  on its own.
+
+**The window-size gap, and how it's closed:** `triggerScan()` currently picks a fixed
+`window_days` per trigger type — `FULL=60`, `FOCUS=7`, `PERIODIC=3`, `MANUAL=30` (`refresh.js`,
+`config.js`). If a 60-day backfill gets capped partway through, the *next* trigger to fire might
+be the 45-minute periodic alarm with only a 3-day window — which would never ask Gmail for
+anything 60 days back again, stranding whatever the backfill hadn't reached yet.
 
 Fix: add a persisted `backfillComplete` boolean (alongside the existing scan-state keys). While
 it's `false`, `triggerScan()` ignores the calling trigger's normal window and uses
 `SCAN_WINDOW_FULL` (60) instead — so periodic/focus/manual triggers all keep making forward
-progress on the backfill, regardless of which one happens to fire next. Once a cycle's collect
-loop exhausts the candidate set *without* hitting the per-cycle cap (meaning nothing left
-within the 60-day boundary), set `backfillComplete: true`, and triggers revert to their normal
-per-type windows.
+progress on the backfill (the per-message processed-check means repeated full-window queries
+cost metadata calls for already-done messages, not redundant body fetches or duplicate
+extraction work). Once a cycle completes **without** hitting the cap — i.e. every candidate in
+the 60-day window has either been processed or filtered — set `backfillComplete: true`, and
+triggers revert to their normal per-type windows.
 
 ### Data/state changes
 
@@ -172,11 +198,13 @@ per-type windows.
   `markEmailProcessed`; a terminal error must.
 - Unit test for query construction (Fix 3): given a cursor, the built query string contains
   `after:`; without one (first-ever scan), it doesn't.
-- Integration test (existing `tests/` pattern, `RECLAIM_USE_LLM=false` equivalent for the
-  extension side if one exists, otherwise a scripted mock-fetch test): simulate a backlog larger
-  than `MAX_MESSAGES_PER_SCAN_CYCLE`, drive two consecutive `scanPurchases()` calls, assert the
-  second call's query excludes messages the first already handled, and that total emails
-  processed across both calls equals the full backlog with none silently dropped.
+- Integration-style unit test (mock `fetch`, following the existing `loadModuleFunctions`
+  sandbox pattern): simulate a backlog larger than `MAX_MESSAGES_PER_SCAN_CYCLE`, drive two
+  consecutive `scanPurchases()` calls. Assert the first returns `stats.capped: true` and does
+  *not* advance `internal_date_ms`; assert the second call still queries the full candidate set
+  (same `after:`/`newer_than:` bounds) but skips the already-handled messages via
+  `isEmailProcessed()` before any body fetch, so total emails processed across both calls equals
+  the full backlog with none silently dropped and none double-processed.
 - Manual verification: rerun the live Gmail scan test (same account/inbox used during this
   investigation) and confirm the Network tab no longer shows a degrading success-rate pattern,
   and that `chrome.storage` shows previously-"lost" emails are not marked processed until
