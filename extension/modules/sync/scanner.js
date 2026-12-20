@@ -686,6 +686,7 @@ async function scanPurchases(options = {}) {
     orders_created: 0,
     orders_cancelled: 0,
     errors: 0,
+    capped: false,
   };
 
   // ---- Phase 1: Collect emails that pass local filter ----
@@ -693,6 +694,17 @@ async function scanPurchases(options = {}) {
   const emailMetas = [];
 
   for (const messageId of allMessageIds) {
+    // Cap the expensive half of this loop (full body fetch + backend
+    // hand-off) per invocation, so a large backlog survives across
+    // multiple scan cycles. The cheap metadata+filter pass above this
+    // check still runs for every candidate — that's what lets
+    // isEmailProcessed() correctly skip already-done messages on a
+    // resumed cycle without needing a second date cursor.
+    if (emailsForBackend.length >= CONFIG.MAX_MESSAGES_PER_SCAN_CYCLE) {
+      stats.capped = true;
+      break;
+    }
+
     try {
       // Get message metadata
       const message = await getMessageMetadata(await getValidToken(), messageId);
@@ -908,9 +920,14 @@ async function scanPurchases(options = {}) {
     stats.orders_cancelled = await suppressCancelledOrders(cancelledOrders);
   }
 
-  // Update scan state
-  const now = Date.now();
-  await updateLastScanState(now, now, window_days);
+  // Update scan state — but only when this cycle actually reached the end
+  // of the candidate set. If it was capped, advancing the cursor to "now"
+  // would incorrectly mark content that hasn't been body-fetched yet as
+  // fully scanned.
+  if (!stats.capped) {
+    const now = Date.now();
+    await updateLastScanState(now, now, window_days);
+  }
 
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
 

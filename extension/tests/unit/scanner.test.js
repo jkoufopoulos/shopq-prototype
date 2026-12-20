@@ -568,3 +568,106 @@ describe('Scanner - scanPurchases error handling', () => {
       'Terminal failure IS marked processed — nothing to gain from retrying it');
   });
 });
+
+// ============================================================
+// scanPurchases - per-cycle cap
+// ============================================================
+
+describe('Scanner - scanPurchases per-cycle cap', () => {
+  it('stops collecting once MAX_MESSAGES_PER_SCAN_CYCLE is reached and reports capped', async () => {
+    const messageIds = Array.from({ length: 5 }, (_, i) => `msg-${i}`);
+    const behaviors = {};
+    for (const id of messageIds) behaviors[id] = { metadataOk: true, fullOk: true };
+
+    const processedBatches = [];
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 2, API_REQUEST_DELAY_MS: 0 },
+      processEmailBatch: async (chunk) => {
+        processedBatches.push(chunk);
+        return { success: true, cards: [], stats: { cards_created: 0 } };
+      },
+    });
+
+    const result = await sc.scanPurchases({ window_days: 60, incremental: false });
+
+    assertEqual(result.stats.capped, true, 'Reports capped when the limit is hit');
+    const totalSent = processedBatches.reduce((sum, chunk) => sum + chunk.length, 0);
+    assertEqual(totalSent, 2, 'Only sends the capped number of messages to the backend');
+  });
+
+  it('reports capped: false and does not stop early when under the cap', async () => {
+    const messageIds = ['msg-a', 'msg-b'];
+    const behaviors = { 'msg-a': { metadataOk: true, fullOk: true }, 'msg-b': { metadataOk: true, fullOk: true } };
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+    });
+
+    const result = await sc.scanPurchases({ window_days: 60, incremental: false });
+    assertEqual(result.stats.capped, false, 'Not capped when the full set fits');
+  });
+
+  it('does not advance the recurring cursor to "now" when capped', async () => {
+    const messageIds = Array.from({ length: 3 }, (_, i) => `msg-${i}`);
+    const behaviors = {};
+    for (const id of messageIds) behaviors[id] = { metadataOk: true, fullOk: true };
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    let updatedState = null;
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 1, API_REQUEST_DELAY_MS: 0 },
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+      updateLastScanState: async (epoch_ms, internal_date_ms, window_days) => {
+        updatedState = { epoch_ms, internal_date_ms, window_days };
+      },
+    });
+
+    await sc.scanPurchases({ window_days: 60, incremental: false });
+    assertEqual(updatedState, null, 'updateLastScanState is NOT called when the scan was capped');
+  });
+
+  it('resumes correctly on a second call: already-handled messages are skipped via isEmailProcessed', async () => {
+    const messageIds = ['msg-0', 'msg-1', 'msg-2'];
+    const behaviors = {};
+    for (const id of messageIds) behaviors[id] = { metadataOk: true, fullOk: true };
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    // Stateful processed-set shared across both calls, standing in for the
+    // real chrome.storage.local-backed processed_email_ids map. scanPurchases
+    // already calls markEmailProcessed itself after a successful backend
+    // batch send (Phase 2+3) — no manual simulation needed here.
+    const processed = new Set();
+    const sentToBackend = [];
+    const overrides = {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 2, API_REQUEST_DELAY_MS: 0 },
+      isEmailProcessed: async (id) => processed.has(id),
+      markEmailProcessed: async (id) => { processed.add(id); },
+      processEmailBatch: async (chunk) => {
+        for (const email of chunk) sentToBackend.push(email.email_id);
+        return { success: true, cards: [], stats: { cards_created: 0 } };
+      },
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', overrides);
+
+    const first = await sc.scanPurchases({ window_days: 60, incremental: false });
+    assertEqual(first.stats.capped, true, 'First call caps at 2 of the 3 candidates');
+    assertEqual(sentToBackend.length, 2, 'First call sends exactly 2 messages to the backend');
+
+    const second = await sc.scanPurchases({ window_days: 60, incremental: false });
+    assertEqual(second.stats.capped, false, 'Second call finishes the remaining candidate uncapped');
+    assertEqual(sentToBackend.length, 3, 'All 3 messages sent across both calls, combined');
+    assertEqual(new Set(sentToBackend).size, 3, 'No message is sent to the backend more than once');
+  });
+});
