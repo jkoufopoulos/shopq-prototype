@@ -13,6 +13,9 @@ const path = require('path');
 let totalPassed = 0;
 let totalFailed = 0;
 let currentSuite = '';
+// Promises returned by async `it()` callbacks — awaited before the summary prints,
+// since require()'ing a test file only runs it synchronously up to the first await.
+const pendingTests = [];
 
 // Console colors
 const colors = {
@@ -61,15 +64,30 @@ function describe(name, fn) {
 }
 
 /**
- * Define a test case
+ * Define a test case. Supports both sync and async (Promise-returning) `fn`.
+ * Async failures are tracked via `pendingTests` and awaited before the run ends,
+ * since the synchronous `require()` of a test file returns long before any
+ * `await` inside an async `it()` callback resolves.
  */
 function it(name, fn) {
+  let result;
   try {
-    fn();
+    result = fn();
   } catch (error) {
     console.log(`  ${colors.red}✗${colors.reset} ${name}`);
     console.log(`    ${colors.red}Error: ${error.message}${colors.reset}`);
     totalFailed++;
+    return;
+  }
+
+  if (result && typeof result.then === 'function') {
+    pendingTests.push(
+      result.catch(error => {
+        console.log(`  ${colors.red}✗${colors.reset} ${name}`);
+        console.log(`    ${colors.red}Error: ${error.message}${colors.reset}`);
+        totalFailed++;
+      })
+    );
   }
 }
 
@@ -244,14 +262,18 @@ function initSharedContext() {
 }
 
 /**
- * Load module and extract functions defined at global scope
+ * Load module and extract functions defined at global scope.
+ * @param {string} modulePath - Path relative to the extension root.
+ * @param {Object} [overrides] - Sandbox globals to override for this load only
+ *   (e.g. a custom `fetch`, `chrome.storage.local`, or a stubbed dependency).
+ *   Does not mutate the shared context other tests use.
  */
-function loadModuleFunctions(modulePath) {
+function loadModuleFunctions(modulePath, overrides = {}) {
   const absolutePath = path.resolve(__dirname, '../../', modulePath);
   const code = fs.readFileSync(absolutePath, 'utf-8');
 
-  // Get shared context with constants and utilities
-  const context = { ...initSharedContext() };
+  // Get shared context with constants and utilities, then layer overrides on top
+  const context = { ...initSharedContext(), ...overrides };
 
   // Build wrapper that captures defined functions
   const wrappedCode = `
@@ -323,6 +345,9 @@ async function runAllTests() {
       console.log(`${colors.yellow}⚠ Skipping ${file} (not found)${colors.reset}`);
     }
   }
+
+  // Wait for any async `it()` callbacks to finish before counting results.
+  await Promise.all(pendingTests);
 
   // Print summary
   console.log(`\n${colors.bold}═══════════════════════════════════════════${colors.reset}`);
