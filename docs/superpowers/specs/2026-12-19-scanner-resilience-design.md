@@ -148,12 +148,18 @@ onto `emailsForBackend` — not to how many candidates get a cheap metadata look
 - Once `emailsForBackend.length` reaches `MAX_MESSAGES_PER_SCAN_CYCLE` (new config value,
   starting point 150), stop the collect loop, set `stats.capped = true`, and proceed to Phase 2
   (send whatever was collected) as normal.
-- Critically: **do not** call the completion-time `updateLastScanState(now, now, window_days)`
-  (`scanner.js:803-804`) when `capped` is true. That call means "everything in this window up
-  to right now is fully handled," which is false while a backfill is still in progress — it
-  would incorrectly fast-forward the routine incremental cursor past content that hasn't been
-  body-fetched yet. Only call it when the collect loop reached the end of the candidate set
-  on its own.
+- Critically: **do not advance `internal_date_ms` at all while `capped` is true** — there are
+  *two* call sites that write it, not one, and both must be guarded. The obvious one is the
+  completion-time `updateLastScanState(now, now, window_days)` (`scanner.js:927-929`), which
+  means "everything in this window up to right now is fully handled" — false while a backfill
+  is in progress. The easy one to miss (an earlier draft of this spec did) is the **pre-existing
+  progressive per-chunk checkpoint** in Phase 2+3 (`scanner.js:866-883`), which already advances
+  the cursor forward after every chunk but the last, specifically so a crash mid-send doesn't
+  redo already-sent chunks. During a capped cycle with more than one backend chunk, that
+  progressive checkpoint fires regardless of `capped` and walks the cursor to roughly the
+  newest collected email's date — stranding the older, uncollected remainder of the backlog
+  behind a cursor that now excludes it, and letting `backfillComplete` flip true while real
+  purchases were never body-fetched. Both call sites must check `!stats.capped` before writing.
 
 **The window-size gap, and how it's closed:** `triggerScan()` currently picks a fixed
 `window_days` per trigger type — `FULL=60`, `FOCUS=7`, `PERIODIC=3`, `MANUAL=30` (`refresh.js`,

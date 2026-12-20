@@ -149,7 +149,59 @@ async function suppressCancelledOrders(cancelledOrderNumbers) {
 // ============================================================
 
 /**
- * Make an authenticated Gmail API request.
+ * Gmail API error reasons that indicate a transient condition worth retrying,
+ * per https://developers.google.com/workspace/gmail/api/guides/handle-errors
+ */
+const RETRYABLE_GMAIL_REASONS = new Set([
+  'rateLimitExceeded',
+  'userRateLimitExceeded',
+  'backendError',
+]);
+
+/**
+ * Classify a Gmail API error response as retryable or terminal.
+ *
+ * @param {number} status - HTTP status code
+ * @param {Object|null} bodyJson - Parsed error response body, or null if
+ *   parsing failed / wasn't attempted
+ * @returns {{retryable: boolean, reason: string}}
+ */
+function classifyGmailError(status, bodyJson) {
+  const reason = bodyJson?.error?.errors?.[0]?.reason || null;
+
+  if (reason && RETRYABLE_GMAIL_REASONS.has(reason)) {
+    return { retryable: true, reason };
+  }
+  if (reason) {
+    // A specific reason we recognize but didn't list as retryable
+    // (e.g. insufficientPermissions, notFound) — terminal.
+    return { retryable: false, reason };
+  }
+
+  // No parsed reason available — fall back to status code.
+  if (status === 429 || status >= 500) {
+    return { retryable: true, reason: `http_${status}` };
+  }
+  return { retryable: false, reason: `http_${status}` };
+}
+
+/**
+ * Compute the backoff delay (in ms) before the next retry attempt, using
+ * exponential growth with full jitter: a random value between 0 and
+ * min(base * 2^attempt, max). Does not sleep itself — gmailRequest()
+ * awaits setTimeout separately using this value.
+ */
+function gmailRetryDelay(attempt) {
+  const base = CONFIG.GMAIL_RETRY_BASE_MS;
+  const max = CONFIG.GMAIL_RETRY_MAX_MS;
+  const exponential = Math.min(base * Math.pow(2, attempt), max);
+  // Full jitter: a random delay between 0 and the exponential value.
+  return Math.random() * exponential;
+}
+
+/**
+ * Make an authenticated Gmail API request, retrying retryable errors with
+ * exponential backoff + jitter.
  *
  * @param {string} endpoint - API endpoint (relative to base)
  * @param {string} token - OAuth token
@@ -158,22 +210,47 @@ async function suppressCancelledOrders(cancelledOrderNumbers) {
  */
 async function gmailRequest(endpoint, token, options = {}) {
   const url = `${GMAIL_API_BASE}${endpoint}`;
+  const maxAttempts = CONFIG.GMAIL_RETRY_MAX_ATTEMPTS;
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      ...options.headers,
-    },
-  });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
 
-  if (!response.ok) {
-    const error = new Error(`Gmail API error: ${response.status}`);
-    error.status = response.status;
-    throw error;
+    if (response.ok) {
+      return response.json();
+    }
+
+    let bodyJson = null;
+    try {
+      bodyJson = await response.json();
+    } catch {
+      // Error body wasn't valid JSON — classification falls back to status code.
+    }
+
+    const { retryable, reason } = classifyGmailError(response.status, bodyJson);
+
+    if (!retryable || attempt === maxAttempts) {
+      const error = new Error(`Gmail API error: ${response.status} (${reason})`);
+      error.status = response.status;
+      error.retryable = retryable;
+      error.reason = reason;
+      throw error;
+    }
+
+    const retryAfterHeader = response.headers?.get?.('Retry-After');
+    const delayMs = retryAfterHeader
+      ? parseInt(retryAfterHeader, 10) * 1000
+      : gmailRetryDelay(attempt - 1);
+
+    console.warn(SCANNER_LOG_PREFIX, 'RETRYING', endpoint, `attempt=${attempt}/${maxAttempts}`,
+      `reason=${reason}`, `delay=${Math.round(delayMs)}ms`);
+    await new Promise(resolve => setTimeout(resolve, delayMs));
   }
-
-  return response.json();
 }
 
 /**
@@ -499,6 +576,28 @@ function convertReturnCardToOrder(card, user_id) {
 // ============================================================
 
 /**
+ * Build the Gmail search date constraint. Always bounds to the last
+ * `window_days`. When an incremental cursor is provided (non-zero), also
+ * excludes already-scanned messages at the query level (via
+ * `after:<epoch_seconds>`) instead of fetching metadata for them only to
+ * discard them client-side. Gmail accepts `after:`/`before:` as Unix
+ * seconds directly, which avoids the PST-midnight interpretation the
+ * YYYY/MM/DD form uses.
+ *
+ * @param {number} window_days
+ * @param {number} lastScanInternalDateMs - 0 to skip the cursor
+ * @returns {string}
+ */
+function buildDateQuery(window_days, lastScanInternalDateMs) {
+  let query = `newer_than:${window_days}d`;
+  if (lastScanInternalDateMs) {
+    const afterSeconds = Math.floor(lastScanInternalDateMs / 1000);
+    query += ` after:${afterSeconds}`;
+  }
+  return query;
+}
+
+/**
  * Scan Gmail for purchase emails and process them as a batch.
  *
  * Flow:
@@ -554,8 +653,10 @@ async function scanPurchases(options = {}) {
   // Get last scan state for incremental
   const lastScan = await getLastScanState();
 
-  // Build date constraint for query
-  const dateQuery = `newer_than:${window_days}d`;
+  // Build date constraint for query. When incremental and a cursor exists,
+  // this excludes already-scanned messages at the query level — see
+  // buildDateQuery() below.
+  const dateQuery = buildDateQuery(window_days, incremental ? lastScan.internal_date_ms : 0);
 
   // Collect all message IDs to process
   const allMessageIds = new Set();
@@ -585,6 +686,7 @@ async function scanPurchases(options = {}) {
     orders_created: 0,
     orders_cancelled: 0,
     errors: 0,
+    capped: false,
   };
 
   // ---- Phase 1: Collect emails that pass local filter ----
@@ -592,6 +694,17 @@ async function scanPurchases(options = {}) {
   const emailMetas = [];
 
   for (const messageId of allMessageIds) {
+    // Cap the expensive half of this loop (full body fetch + backend
+    // hand-off) per invocation, so a large backlog survives across
+    // multiple scan cycles. The cheap metadata+filter pass above this
+    // check still runs for every candidate — that's what lets
+    // isEmailProcessed() correctly skip already-done messages on a
+    // resumed cycle without needing a second date cursor.
+    if (emailsForBackend.length >= CONFIG.MAX_MESSAGES_PER_SCAN_CYCLE) {
+      stats.capped = true;
+      break;
+    }
+
     try {
       // Get message metadata
       const message = await getMessageMetadata(await getValidToken(), messageId);
@@ -641,8 +754,16 @@ async function scanPurchases(options = {}) {
         body_html = extractHtmlBodyFromPayload(fullMessage.payload);
       } catch (error) {
         console.warn(SCANNER_LOG_PREFIX, 'Failed to fetch body:', messageId, error.message);
-        await markEmailProcessed(messageId);
-        stats.processed++;
+        if (error.retryable) {
+          // Transient (rate limit, backend error) — leave unmarked so the
+          // next scan retries it instead of losing it permanently.
+          stats.errors++;
+        } else {
+          // Terminal (bad request, not found, malformed) — nothing to gain
+          // from retrying.
+          await markEmailProcessed(messageId);
+          stats.processed++;
+        }
         continue;
       }
 
@@ -745,7 +866,12 @@ async function scanPurchases(options = {}) {
           // Progressive checkpoint: advance internal_date_ms cursor so a
           // restart skips emails we've already fully processed. Since emails
           // are sorted by date, remaining chunks contain only newer emails.
-          if (ci < chunks.length - 1) {
+          // Skipped entirely when this cycle was capped (scanner.js cap logic
+          // above) — advancing the cursor here would incorrectly exclude the
+          // older, not-yet-collected remainder of the backlog from future
+          // scans, the same bug the completion-time checkpoint below guards
+          // against.
+          if (!stats.capped && ci < chunks.length - 1) {
             // Find the lowest date in the next unprocessed chunk
             const nextChunk = chunks[ci + 1];
             let minPending = Infinity;
@@ -799,9 +925,14 @@ async function scanPurchases(options = {}) {
     stats.orders_cancelled = await suppressCancelledOrders(cancelledOrders);
   }
 
-  // Update scan state
-  const now = Date.now();
-  await updateLastScanState(now, now, window_days);
+  // Update scan state — but only when this cycle actually reached the end
+  // of the candidate set. If it was capped, advancing the cursor to "now"
+  // would incorrectly mark content that hasn't been body-fetched yet as
+  // fully scanned.
+  if (!stats.capped) {
+    const now = Date.now();
+    await updateLastScanState(now, now, window_days);
+  }
 
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
 

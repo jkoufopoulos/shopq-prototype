@@ -13,6 +13,13 @@ const path = require('path');
 let totalPassed = 0;
 let totalFailed = 0;
 let currentSuite = '';
+// Promises returned by async `it()` callbacks — awaited before the summary prints,
+// since require()'ing a test file only runs it synchronously up to the first await.
+const pendingTests = [];
+// Guards against a hung async test silently stalling the whole suite with
+// no diagnostic — a race against this timeout fails loudly with the test
+// name instead.
+const ASYNC_TEST_TIMEOUT_MS = 5000;
 
 // Console colors
 const colors = {
@@ -61,15 +68,37 @@ function describe(name, fn) {
 }
 
 /**
- * Define a test case
+ * Define a test case. Supports both sync and async (Promise-returning) `fn`.
+ * Async failures are tracked via `pendingTests` and awaited before the run ends,
+ * since the synchronous `require()` of a test file returns long before any
+ * `await` inside an async `it()` callback resolves.
  */
 function it(name, fn) {
+  let result;
   try {
-    fn();
+    result = fn();
   } catch (error) {
     console.log(`  ${colors.red}✗${colors.reset} ${name}`);
     console.log(`    ${colors.red}Error: ${error.message}${colors.reset}`);
     totalFailed++;
+    return;
+  }
+
+  if (result && typeof result.then === 'function') {
+    const timeout = new Promise((_, reject) => {
+      setTimeout(
+        () => reject(new Error(`Timed out after ${ASYNC_TEST_TIMEOUT_MS}ms`)),
+        ASYNC_TEST_TIMEOUT_MS
+      );
+    });
+
+    pendingTests.push(
+      Promise.race([result, timeout]).catch(error => {
+        console.log(`  ${colors.red}✗${colors.reset} ${name}`);
+        console.log(`    ${colors.red}Error: ${error.message}${colors.reset}`);
+        totalFailed++;
+      })
+    );
   }
 }
 
@@ -173,6 +202,20 @@ function initSharedContext() {
       MESSAGE_RATE_LIMIT_MAX: 100,
       MESSAGE_RATE_LIMIT_WINDOW_MS: 1000,
       VERBOSE_LOGGING: false,
+      // Tiny values so retry/backoff tests run in milliseconds, not seconds.
+      GMAIL_RETRY_BASE_MS: 1,
+      GMAIL_RETRY_MAX_MS: 4,
+      GMAIL_RETRY_MAX_ATTEMPTS: 3,
+      MAX_MESSAGES_PER_SCAN_CYCLE: 150,
+      // Scan window/refresh-timing constants refresh.js reads at load time
+      // (mirrors modules/shared/config.js).
+      SCAN_WINDOW_FULL: 60,
+      SCAN_WINDOW_FOCUS: 7,
+      SCAN_WINDOW_PERIODIC: 3,
+      SCAN_WINDOW_MANUAL: 30,
+      FOCUS_THRESHOLD_MS: 10 * 60 * 1000,
+      STALE_THRESHOLD_MS: 6 * 60 * 60 * 1000,
+      PERIODIC_INTERVAL_MS: 45 * 60 * 1000,
     },
   };
 
@@ -222,7 +265,13 @@ function initSharedContext() {
   };
 
   // Stubs for scanner.js dependencies (only needed for module loading, not for pure function tests)
-  baseContext.refreshState = { gmailTabId: null };
+  // Note: no `refreshState` stub here — scanner.js only ever does
+  // `typeof refreshState !== 'undefined'`, which safely evaluates to false
+  // when the identifier isn't declared at all, same as the old `{ gmailTabId: null }`
+  // stub. A stub value would collide with refresh.js's own top-level
+  // `const refreshState = {...}` declaration (both become same-named
+  // bindings in the sandboxed function), throwing a SyntaxError when
+  // refresh.js is loaded.
   baseContext.filterEmail = () => ({ blocked: false });
   baseContext.getAuthToken = async () => null;
   baseContext.getAuthenticatedUserId = async () => 'test-user';
@@ -238,20 +287,29 @@ function initSharedContext() {
   baseContext.getResolutionStats = () => null;
   baseContext.deduplicateStoredOrders = async () => ({ merged: 0 });
   baseContext.broadcastScanProgress = () => {};
+  // Stubs for refresh.js dependencies (scanPurchases lives in scanner.js;
+  // getBackfillComplete/setBackfillComplete live in store.js).
+  baseContext.scanPurchases = async () => ({ success: true, stats: { capped: false } });
+  baseContext.getBackfillComplete = async () => false;
+  baseContext.setBackfillComplete = async () => {};
 
   sharedContext = baseContext;
   return sharedContext;
 }
 
 /**
- * Load module and extract functions defined at global scope
+ * Load module and extract functions defined at global scope.
+ * @param {string} modulePath - Path relative to the extension root.
+ * @param {Object} [overrides] - Sandbox globals to override for this load only
+ *   (e.g. a custom `fetch`, `chrome.storage.local`, or a stubbed dependency).
+ *   Does not mutate the shared context other tests use.
  */
-function loadModuleFunctions(modulePath) {
+function loadModuleFunctions(modulePath, overrides = {}) {
   const absolutePath = path.resolve(__dirname, '../../', modulePath);
   const code = fs.readFileSync(absolutePath, 'utf-8');
 
-  // Get shared context with constants and utilities
-  const context = { ...initSharedContext() };
+  // Get shared context with constants and utilities, then layer overrides on top
+  const context = { ...initSharedContext(), ...overrides };
 
   // Build wrapper that captures defined functions
   const wrappedCode = `
@@ -300,6 +358,9 @@ async function runAllTests() {
   console.log(`${colors.bold}╚══════════════════════════════════════════╝${colors.reset}`);
 
   const testFiles = [
+    'config.test.js',
+    'store.test.js',
+    'refresh.test.js',
     'filter.test.js',
     'classifier.test.js',
     'extractor.test.js',
@@ -323,6 +384,9 @@ async function runAllTests() {
       console.log(`${colors.yellow}⚠ Skipping ${file} (not found)${colors.reset}`);
     }
   }
+
+  // Wait for any async `it()` callbacks to finish before counting results.
+  await Promise.all(pendingTests);
 
   // Print summary
   console.log(`\n${colors.bold}═══════════════════════════════════════════${colors.reset}`);

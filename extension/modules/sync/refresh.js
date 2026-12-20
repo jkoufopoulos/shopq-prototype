@@ -10,10 +10,10 @@
  * - manual_refresh: User clicks refresh button
  *
  * Window sizes:
- * - Full scan: 14 days (on_gmail_load, first scan)
+ * - Full scan: 60 days (on_gmail_load, first scan; also used while a backfill is in progress)
  * - Focus scan: 7 days (on_tab_focus)
  * - Periodic scan: 3 days (periodic)
- * - Manual scan: 7 days (manual_refresh)
+ * - Manual scan: 30 days (manual_refresh)
  */
 
 const REFRESH_LOG_PREFIX = '[ReturnWatch:Refresh]';
@@ -119,17 +119,30 @@ async function triggerScan(window_days, trigger) {
     return null;
   }
 
+  // Until the initial full-history backfill reaches the end of its window
+  // uncapped, every trigger — regardless of its normal window — keeps
+  // making backfill progress. Otherwise a capped backfill could get
+  // stranded by the next trigger happening to be a small-window one
+  // (e.g. the 3-day periodic alarm), which would never look far enough
+  // back to finish it.
+  const backfillComplete = await getBackfillComplete();
+  const effective_window_days = backfillComplete ? window_days : SCAN_WINDOWS.FULL;
+
   refreshState.scanInProgress = true;
   refreshState.lastScanStart = Date.now();
 
-  console.log(REFRESH_LOG_PREFIX, 'SCAN_TRIGGER', trigger, `window=${window_days}d`);
+  console.log(REFRESH_LOG_PREFIX, 'SCAN_TRIGGER', trigger, `window=${effective_window_days}d`);
 
   try {
     const result = await scanPurchases({
-      window_days,
+      window_days: effective_window_days,
       incremental: true, // Always incremental — processed email IDs prevent duplicate work
       skipPersistence: true, // Don't save to backend DB — sidebar reads from IndexedDB
     });
+
+    if (effective_window_days === SCAN_WINDOWS.FULL && !result.stats.capped) {
+      await setBackfillComplete(true);
+    }
 
     refreshState.lastScanEnd = Date.now();
     console.log(REFRESH_LOG_PREFIX, 'SCAN_SUCCESS', trigger, result.stats);
