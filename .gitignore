@@ -216,3 +216,6 @@ quality_logs/
 .claude/activity.log
 .claude/activity_archive/
 credentials/
+
+# Worktrees for isolated feature work
+.worktrees/
