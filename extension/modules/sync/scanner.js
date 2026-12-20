@@ -718,8 +718,16 @@ async function scanPurchases(options = {}) {
         body_html = extractHtmlBodyFromPayload(fullMessage.payload);
       } catch (error) {
         console.warn(SCANNER_LOG_PREFIX, 'Failed to fetch body:', messageId, error.message);
-        await markEmailProcessed(messageId);
-        stats.processed++;
+        if (error.retryable) {
+          // Transient (rate limit, backend error) — leave unmarked so the
+          // next scan retries it instead of losing it permanently.
+          stats.errors++;
+        } else {
+          // Terminal (bad request, not found, malformed) — nothing to gain
+          // from retrying.
+          await markEmailProcessed(messageId);
+          stats.processed++;
+        }
         continue;
       }
 

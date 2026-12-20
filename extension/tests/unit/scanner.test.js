@@ -10,6 +10,69 @@
 
 const scanner = loadModuleFunctions('modules/sync/scanner.js');
 
+/**
+ * Build a mock fetch for scanPurchases() integration tests. Responds to the
+ * three Gmail endpoints scanner.js calls, keyed by a caller-supplied map of
+ * message ID -> { metadataOk, fullOk } so each test controls exactly which
+ * calls succeed or fail.
+ */
+function makeScanFetchMock({ messageIds, behaviors, searchCalls }) {
+  return async (url) => {
+    if (url.includes('/messages?q=')) {
+      if (searchCalls) searchCalls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ messages: messageIds.map(id => ({ id, threadId: id })) }),
+      };
+    }
+
+    const idMatch = url.match(/\/messages\/([^?]+)\?/);
+    const id = idMatch ? idMatch[1] : null;
+    const behavior = behaviors[id] || { metadataOk: true, fullOk: true };
+
+    if (url.includes('format=metadata')) {
+      if (!behavior.metadataOk) {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403 } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id,
+          internalDate: String(Date.now()),
+          snippet: 'Your order has shipped',
+          payload: { headers: [{ name: 'Subject', value: 'Order shipped' }, { name: 'From', value: 'orders@store.com' }] },
+        }),
+      };
+    }
+
+    if (url.includes('format=full')) {
+      if (!behavior.fullOk) {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403 } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id,
+          payload: { mimeType: 'text/plain', body: { data: Buffer.from('Order shipped').toString('base64') } },
+        }),
+      };
+    }
+
+    return { ok: false, status: 404, json: async () => ({ error: { errors: [{ reason: 'notFound' }], code: 404 } }) };
+  };
+}
+
 // ============================================================
 // extractOrderNumber
 // ============================================================
@@ -406,5 +469,69 @@ describe('Scanner - gmailRequest retry behavior', () => {
 
     assertEqual(capturedDelay, 2000,
       'Uses Retry-After value (2s) converted to ms, not the computed backoff delay');
+  });
+});
+
+// ============================================================
+// scanPurchases - retryable vs terminal body-fetch failures
+// ============================================================
+
+describe('Scanner - scanPurchases error handling', () => {
+  it('leaves a message unprocessed when body fetch exhausts retries on a rate limit', async () => {
+    const markedProcessed = [];
+    const fetchMock = makeScanFetchMock({
+      messageIds: ['msg-retry-exhausted'],
+      behaviors: { 'msg-retry-exhausted': { metadataOk: true, fullOk: false } },
+    });
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      markEmailProcessed: async (id) => { markedProcessed.push(id); },
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+    });
+
+    const result = await sc.scanPurchases({ window_days: 60, incremental: false });
+
+    assert(!markedProcessed.includes('msg-retry-exhausted'),
+      'Rate-limited message is NOT marked processed — it will be retried next scan');
+    assert(result.stats.errors > 0, 'Counted as an error, not silently dropped');
+  });
+
+  it('marks a message processed when body fetch fails for a terminal reason', async () => {
+    const markedProcessed = [];
+    // Terminal failure: simulate by making the "full" fetch return 404 (not retryable).
+    const fetchMock = async (url) => {
+      if (url.includes('/messages?q=')) {
+        return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'msg-terminal', threadId: 'msg-terminal' }] }) };
+      }
+      if (url.includes('format=metadata')) {
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            id: 'msg-terminal',
+            internalDate: String(Date.now()),
+            snippet: 'Your order has shipped',
+            payload: { headers: [{ name: 'Subject', value: 'Order shipped' }, { name: 'From', value: 'orders@store.com' }] },
+          }),
+        };
+      }
+      if (url.includes('format=full')) {
+        return { ok: false, status: 404, json: async () => ({ error: { errors: [{ reason: 'notFound' }], code: 404 } }) };
+      }
+      return { ok: false, status: 404, json: async () => ({ error: { errors: [] } }) };
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      markEmailProcessed: async (id) => { markedProcessed.push(id); },
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+    });
+
+    await sc.scanPurchases({ window_days: 60, incremental: false });
+
+    assert(markedProcessed.includes('msg-terminal'),
+      'Terminal failure IS marked processed — nothing to gain from retrying it');
   });
 });
