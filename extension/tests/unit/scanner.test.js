@@ -249,3 +249,128 @@ describe('Scanner - detectCancelledOrders', () => {
     assertEqual(result.size, 2, 'Two cancelled orders');
   });
 });
+
+// ============================================================
+// classifyGmailError
+// ============================================================
+
+describe('Scanner - classifyGmailError', () => {
+  it('classifies rateLimitExceeded as retryable', () => {
+    const result = scanner.classifyGmailError(403, {
+      error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403, message: 'Rate limit' },
+    });
+    assertEqual(result.retryable, true, 'rateLimitExceeded is retryable');
+  });
+
+  it('classifies userRateLimitExceeded as retryable', () => {
+    const result = scanner.classifyGmailError(403, {
+      error: { errors: [{ reason: 'userRateLimitExceeded' }], code: 403, message: 'User rate limit' },
+    });
+    assertEqual(result.retryable, true, 'userRateLimitExceeded is retryable');
+  });
+
+  it('classifies backendError as retryable', () => {
+    const result = scanner.classifyGmailError(500, {
+      error: { errors: [{ reason: 'backendError' }], code: 500, message: 'Backend Error' },
+    });
+    assertEqual(result.retryable, true, 'backendError is retryable');
+  });
+
+  it('classifies bare 429 as retryable even without a parsed reason', () => {
+    const result = scanner.classifyGmailError(429, null);
+    assertEqual(result.retryable, true, '429 is retryable');
+  });
+
+  it('classifies bare 502/503/504 as retryable', () => {
+    assertEqual(scanner.classifyGmailError(502, null).retryable, true, '502 retryable');
+    assertEqual(scanner.classifyGmailError(503, null).retryable, true, '503 retryable');
+    assertEqual(scanner.classifyGmailError(504, null).retryable, true, '504 retryable');
+  });
+
+  it('classifies insufficientPermissions as terminal', () => {
+    const result = scanner.classifyGmailError(403, {
+      error: { errors: [{ reason: 'insufficientPermissions' }], code: 403, message: 'No access' },
+    });
+    assertEqual(result.retryable, false, 'insufficientPermissions is terminal');
+  });
+
+  it('classifies 400 as terminal', () => {
+    assertEqual(scanner.classifyGmailError(400, null).retryable, false, '400 is terminal');
+  });
+
+  it('classifies 404 as terminal', () => {
+    assertEqual(scanner.classifyGmailError(404, null).retryable, false, '404 is terminal');
+  });
+});
+
+// ============================================================
+// gmailRequest - retry/backoff behavior
+// ============================================================
+
+describe('Scanner - gmailRequest retry behavior', () => {
+  it('retries a retryable error and succeeds on a later attempt', async () => {
+    let callCount = 0;
+    const mockFetch = async () => {
+      callCount++;
+      if (callCount < 3) {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403 } }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ messages: [] }) };
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', { fetch: mockFetch });
+    const result = await sc.gmailRequest('/messages', 'fake-token');
+    assertEqual(result, { messages: [] }, 'Eventually succeeds');
+    assertEqual(callCount, 3, 'Retried twice before succeeding');
+  });
+
+  it('gives up after CONFIG.GMAIL_RETRY_MAX_ATTEMPTS and throws a retryable error', async () => {
+    let callCount = 0;
+    const mockFetch = async () => {
+      callCount++;
+      return {
+        ok: false,
+        status: 403,
+        json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403 } }),
+      };
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', { fetch: mockFetch });
+    let thrown = null;
+    try {
+      await sc.gmailRequest('/messages', 'fake-token');
+    } catch (error) {
+      thrown = error;
+    }
+    assert(thrown !== null, 'Throws after exhausting retries');
+    assertEqual(thrown.retryable, true, 'Thrown error is marked retryable');
+    assertEqual(callCount, 3, 'Attempted exactly GMAIL_RETRY_MAX_ATTEMPTS times (test config)');
+  });
+
+  it('does not retry a terminal error', async () => {
+    let callCount = 0;
+    const mockFetch = async () => {
+      callCount++;
+      return {
+        ok: false,
+        status: 404,
+        json: async () => ({ error: { errors: [{ reason: 'notFound' }], code: 404 } }),
+      };
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', { fetch: mockFetch });
+    let thrown = null;
+    try {
+      await sc.gmailRequest('/messages/abc', 'fake-token');
+    } catch (error) {
+      thrown = error;
+    }
+    assert(thrown !== null, 'Throws immediately');
+    assertEqual(thrown.retryable, false, 'Thrown error is marked terminal');
+    assertEqual(callCount, 1, 'Did not retry');
+  });
+});

@@ -149,7 +149,59 @@ async function suppressCancelledOrders(cancelledOrderNumbers) {
 // ============================================================
 
 /**
- * Make an authenticated Gmail API request.
+ * Gmail API error reasons that indicate a transient condition worth retrying,
+ * per https://developers.google.com/workspace/gmail/api/guides/handle-errors
+ */
+const RETRYABLE_GMAIL_REASONS = new Set([
+  'rateLimitExceeded',
+  'userRateLimitExceeded',
+  'backendError',
+]);
+
+/**
+ * Classify a Gmail API error response as retryable or terminal.
+ *
+ * @param {number} status - HTTP status code
+ * @param {Object|null} bodyJson - Parsed error response body, or null if
+ *   parsing failed / wasn't attempted
+ * @returns {{retryable: boolean, reason: string}}
+ */
+function classifyGmailError(status, bodyJson) {
+  const reason = bodyJson?.error?.errors?.[0]?.reason || null;
+
+  if (reason && RETRYABLE_GMAIL_REASONS.has(reason)) {
+    return { retryable: true, reason };
+  }
+  if (reason) {
+    // A specific reason we recognize but didn't list as retryable
+    // (e.g. insufficientPermissions, notFound) — terminal.
+    return { retryable: false, reason };
+  }
+
+  // No parsed reason available — fall back to status code.
+  if (status === 429 || status >= 500) {
+    return { retryable: true, reason: `http_${status}` };
+  }
+  return { retryable: false, reason: `http_${status}` };
+}
+
+/**
+ * Sleep for specified milliseconds (local copy to avoid a cross-module
+ * dependency ordering requirement — modules/shared/utils.js already defines
+ * an identical `sleep`, loaded earlier via importScripts in the real
+ * extension, but scanner.js shouldn't assume load order in tests).
+ */
+function gmailRetryDelay(attempt) {
+  const base = CONFIG.GMAIL_RETRY_BASE_MS;
+  const max = CONFIG.GMAIL_RETRY_MAX_MS;
+  const exponential = Math.min(base * Math.pow(2, attempt), max);
+  // Full jitter: a random delay between 0 and the exponential value.
+  return Math.random() * exponential;
+}
+
+/**
+ * Make an authenticated Gmail API request, retrying retryable errors with
+ * exponential backoff + jitter.
  *
  * @param {string} endpoint - API endpoint (relative to base)
  * @param {string} token - OAuth token
@@ -158,22 +210,47 @@ async function suppressCancelledOrders(cancelledOrderNumbers) {
  */
 async function gmailRequest(endpoint, token, options = {}) {
   const url = `${GMAIL_API_BASE}${endpoint}`;
+  const maxAttempts = CONFIG.GMAIL_RETRY_MAX_ATTEMPTS;
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      ...options.headers,
-    },
-  });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
 
-  if (!response.ok) {
-    const error = new Error(`Gmail API error: ${response.status}`);
-    error.status = response.status;
-    throw error;
+    if (response.ok) {
+      return response.json();
+    }
+
+    let bodyJson = null;
+    try {
+      bodyJson = await response.json();
+    } catch {
+      // Error body wasn't valid JSON — classification falls back to status code.
+    }
+
+    const { retryable, reason } = classifyGmailError(response.status, bodyJson);
+
+    if (!retryable || attempt === maxAttempts) {
+      const error = new Error(`Gmail API error: ${response.status} (${reason})`);
+      error.status = response.status;
+      error.retryable = retryable;
+      error.reason = reason;
+      throw error;
+    }
+
+    const retryAfterHeader = response.headers?.get?.('Retry-After');
+    const delayMs = retryAfterHeader
+      ? parseInt(retryAfterHeader, 10) * 1000
+      : gmailRetryDelay(attempt - 1);
+
+    console.warn(SCANNER_LOG_PREFIX, 'RETRYING', endpoint, `attempt=${attempt}/${maxAttempts}`,
+      `reason=${reason}`, `delay=${Math.round(delayMs)}ms`);
+    await new Promise(resolve => setTimeout(resolve, delayMs));
   }
-
-  return response.json();
 }
 
 /**
