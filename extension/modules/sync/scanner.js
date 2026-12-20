@@ -866,7 +866,12 @@ async function scanPurchases(options = {}) {
           // Progressive checkpoint: advance internal_date_ms cursor so a
           // restart skips emails we've already fully processed. Since emails
           // are sorted by date, remaining chunks contain only newer emails.
-          if (ci < chunks.length - 1) {
+          // Skipped entirely when this cycle was capped (scanner.js cap logic
+          // above) — advancing the cursor here would incorrectly exclude the
+          // older, not-yet-collected remainder of the backlog from future
+          // scans, the same bug the completion-time checkpoint below guards
+          // against.
+          if (!stats.capped && ci < chunks.length - 1) {
             // Find the lowest date in the next unprocessed chunk
             const nextChunk = chunks[ci + 1];
             let minPending = Infinity;

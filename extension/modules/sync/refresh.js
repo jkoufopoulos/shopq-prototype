@@ -10,10 +10,10 @@
  * - manual_refresh: User clicks refresh button
  *
  * Window sizes:
- * - Full scan: 14 days (on_gmail_load, first scan)
+ * - Full scan: 60 days (on_gmail_load, first scan; also used while a backfill is in progress)
  * - Focus scan: 7 days (on_tab_focus)
  * - Periodic scan: 3 days (periodic)
- * - Manual scan: 7 days (manual_refresh)
+ * - Manual scan: 30 days (manual_refresh)
  */
 
 const REFRESH_LOG_PREFIX = '[ReturnWatch:Refresh]';

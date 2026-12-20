@@ -473,10 +473,6 @@ describe('Scanner - gmailRequest retry behavior', () => {
 });
 
 // ============================================================
-// scanPurchases - retryable vs terminal body-fetch failures
-// ============================================================
-
-// ============================================================
 // buildDateQuery
 // ============================================================
 
@@ -635,7 +631,7 @@ describe('Scanner - scanPurchases per-cycle cap', () => {
     assertEqual(updatedState, null, 'updateLastScanState is NOT called when the scan was capped');
   });
 
-  it('resumes correctly on a second call: already-handled messages are skipped via isEmailProcessed', async () => {
+  it('resumes correctly on a second call: already-handled messages are skipped via isEmailProcessed, and the capped cycle does not advance the cursor via the progressive per-chunk checkpoint', async () => {
     const messageIds = ['msg-0', 'msg-1', 'msg-2'];
     const behaviors = {};
     for (const id of messageIds) behaviors[id] = { metadataOk: true, fullOk: true };
@@ -647,12 +643,25 @@ describe('Scanner - scanPurchases per-cycle cap', () => {
     // batch send (Phase 2+3) — no manual simulation needed here.
     const processed = new Set();
     const sentToBackend = [];
+    // Stateful scan-state mock so the cursor actually persists between the
+    // two scanPurchases() calls below, matching how refresh.js/store.js
+    // behave in production (chrome.storage.local persists across calls).
+    let scanState = { epoch_ms: 0, internal_date_ms: 0, window_days: 60 };
     const overrides = {
       fetch: fetchMock,
       getAuthToken: async () => 'fake-token',
-      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 2, API_REQUEST_DELAY_MS: 0 },
+      // BATCH_CHUNK_SIZE: 1 (instead of the default 10) means the 2 messages
+      // collected in a capped cycle form 2 separate backend chunks, so the
+      // progressive per-chunk checkpoint actually gets a chance to fire
+      // between them — without this, the bug this test guards against
+      // wouldn't be reachable at all.
+      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 2, BATCH_CHUNK_SIZE: 1, API_REQUEST_DELAY_MS: 0 },
       isEmailProcessed: async (id) => processed.has(id),
       markEmailProcessed: async (id) => { processed.add(id); },
+      getLastScanState: async () => ({ ...scanState }),
+      updateLastScanState: async (epoch_ms, internal_date_ms, window_days) => {
+        scanState = { epoch_ms, internal_date_ms, window_days };
+      },
       processEmailBatch: async (chunk) => {
         for (const email of chunk) sentToBackend.push(email.email_id);
         return { success: true, cards: [], stats: { cards_created: 0 } };
@@ -661,11 +670,13 @@ describe('Scanner - scanPurchases per-cycle cap', () => {
 
     const sc = loadModuleFunctions('modules/sync/scanner.js', overrides);
 
-    const first = await sc.scanPurchases({ window_days: 60, incremental: false });
+    const first = await sc.scanPurchases({ window_days: 60, incremental: true });
     assertEqual(first.stats.capped, true, 'First call caps at 2 of the 3 candidates');
     assertEqual(sentToBackend.length, 2, 'First call sends exactly 2 messages to the backend');
+    assertEqual(scanState.internal_date_ms, 0,
+      'Cursor must NOT advance while capped, even via the progressive per-chunk checkpoint (2 chunks fire mid-cycle here)');
 
-    const second = await sc.scanPurchases({ window_days: 60, incremental: false });
+    const second = await sc.scanPurchases({ window_days: 60, incremental: true });
     assertEqual(second.stats.capped, false, 'Second call finishes the remaining candidate uncapped');
     assertEqual(sentToBackend.length, 3, 'All 3 messages sent across both calls, combined');
     assertEqual(new Set(sentToBackend).size, 3, 'No message is sent to the backend more than once');
