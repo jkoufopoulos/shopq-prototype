@@ -207,6 +207,15 @@ function initSharedContext() {
       GMAIL_RETRY_MAX_MS: 4,
       GMAIL_RETRY_MAX_ATTEMPTS: 3,
       MAX_MESSAGES_PER_SCAN_CYCLE: 150,
+      // Scan window/refresh-timing constants refresh.js reads at load time
+      // (mirrors modules/shared/config.js).
+      SCAN_WINDOW_FULL: 60,
+      SCAN_WINDOW_FOCUS: 7,
+      SCAN_WINDOW_PERIODIC: 3,
+      SCAN_WINDOW_MANUAL: 30,
+      FOCUS_THRESHOLD_MS: 10 * 60 * 1000,
+      STALE_THRESHOLD_MS: 6 * 60 * 60 * 1000,
+      PERIODIC_INTERVAL_MS: 45 * 60 * 1000,
     },
   };
 
@@ -256,7 +265,13 @@ function initSharedContext() {
   };
 
   // Stubs for scanner.js dependencies (only needed for module loading, not for pure function tests)
-  baseContext.refreshState = { gmailTabId: null };
+  // Note: no `refreshState` stub here — scanner.js only ever does
+  // `typeof refreshState !== 'undefined'`, which safely evaluates to false
+  // when the identifier isn't declared at all, same as the old `{ gmailTabId: null }`
+  // stub. A stub value would collide with refresh.js's own top-level
+  // `const refreshState = {...}` declaration (both become same-named
+  // bindings in the sandboxed function), throwing a SyntaxError when
+  // refresh.js is loaded.
   baseContext.filterEmail = () => ({ blocked: false });
   baseContext.getAuthToken = async () => null;
   baseContext.getAuthenticatedUserId = async () => 'test-user';
@@ -272,6 +287,11 @@ function initSharedContext() {
   baseContext.getResolutionStats = () => null;
   baseContext.deduplicateStoredOrders = async () => ({ merged: 0 });
   baseContext.broadcastScanProgress = () => {};
+  // Stubs for refresh.js dependencies (scanPurchases lives in scanner.js;
+  // getBackfillComplete/setBackfillComplete live in store.js).
+  baseContext.scanPurchases = async () => ({ success: true, stats: { capped: false } });
+  baseContext.getBackfillComplete = async () => false;
+  baseContext.setBackfillComplete = async () => {};
 
   sharedContext = baseContext;
   return sharedContext;
@@ -340,6 +360,7 @@ async function runAllTests() {
   const testFiles = [
     'config.test.js',
     'store.test.js',
+    'refresh.test.js',
     'filter.test.js',
     'classifier.test.js',
     'extractor.test.js',
