@@ -118,6 +118,9 @@ const STORAGE_KEYS = {
   ORDER_KEYS_BY_MERCHANT: 'order_keys_by_merchant',
   // Onboarding
   ONBOARDING_COMPLETED: 'onboarding_completed',
+  // Whether the initial full-history backfill has reached the end of its
+  // window without being capped — gates which scan window triggerScan() uses.
+  BACKFILL_COMPLETE: 'backfill_complete',
 };
 
 // Order status values

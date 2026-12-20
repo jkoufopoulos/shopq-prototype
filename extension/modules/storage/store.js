@@ -743,6 +743,30 @@ async function updateLastScanState(epoch_ms, internal_date_ms, window_days = 14)
   });
 }
 
+/**
+ * Has the initial full-history backfill reached the end of its window
+ * without being capped? Defaults to false for every user (including
+ * existing installs) since prior scans never tracked this.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function getBackfillComplete() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.BACKFILL_COMPLETE);
+  return result[STORAGE_KEYS.BACKFILL_COMPLETE] === true;
+}
+
+/**
+ * Record whether the initial full-history backfill is complete.
+ *
+ * @param {boolean} value
+ * @returns {Promise<void>}
+ */
+async function setBackfillComplete(value) {
+  await chrome.storage.local.set({
+    [STORAGE_KEYS.BACKFILL_COMPLETE]: value === true,
+  });
+}
+
 // ============================================================
 // TEMPLATE CACHE
 // ============================================================

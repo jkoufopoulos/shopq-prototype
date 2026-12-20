@@ -339,6 +339,7 @@ async function runAllTests() {
 
   const testFiles = [
     'config.test.js',
+    'store.test.js',
     'filter.test.js',
     'classifier.test.js',
     'extractor.test.js',
