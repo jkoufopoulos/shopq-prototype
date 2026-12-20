@@ -186,10 +186,10 @@ function classifyGmailError(status, bodyJson) {
 }
 
 /**
- * Sleep for specified milliseconds (local copy to avoid a cross-module
- * dependency ordering requirement — modules/shared/utils.js already defines
- * an identical `sleep`, loaded earlier via importScripts in the real
- * extension, but scanner.js shouldn't assume load order in tests).
+ * Compute the backoff delay (in ms) before the next retry attempt, using
+ * exponential growth with full jitter: a random value between 0 and
+ * min(base * 2^attempt, max). Does not sleep itself — gmailRequest()
+ * awaits setTimeout separately using this value.
  */
 function gmailRetryDelay(attempt) {
   const base = CONFIG.GMAIL_RETRY_BASE_MS;

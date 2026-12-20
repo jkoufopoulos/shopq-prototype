@@ -373,4 +373,38 @@ describe('Scanner - gmailRequest retry behavior', () => {
     assertEqual(thrown.retryable, false, 'Thrown error is marked terminal');
     assertEqual(callCount, 1, 'Did not retry');
   });
+
+  it('honors a Retry-After header over the computed backoff delay', async () => {
+    let callCount = 0;
+    let capturedDelay = null;
+    const mockFetch = async () => {
+      callCount++;
+      if (callCount === 1) {
+        return {
+          ok: false,
+          status: 403,
+          headers: { get: (name) => (name === 'Retry-After' ? '2' : null) },
+          json: async () => ({ error: { errors: [{ reason: 'rateLimitExceeded' }], code: 403 } }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ messages: [] }) };
+    };
+    // Override setTimeout to capture the delay it was called with, and
+    // invoke the callback immediately instead of actually waiting — keeps
+    // this test fast while still verifying the exact delay value used.
+    const mockSetTimeout = (fn, delay) => {
+      capturedDelay = delay;
+      fn();
+      return 0;
+    };
+
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: mockFetch,
+      setTimeout: mockSetTimeout,
+    });
+    await sc.gmailRequest('/messages', 'fake-token');
+
+    assertEqual(capturedDelay, 2000,
+      'Uses Retry-After value (2s) converted to ms, not the computed backoff delay');
+  });
 });
