@@ -202,6 +202,11 @@ function initSharedContext() {
       MESSAGE_RATE_LIMIT_MAX: 100,
       MESSAGE_RATE_LIMIT_WINDOW_MS: 1000,
       VERBOSE_LOGGING: false,
+      // Tiny values so retry/backoff tests run in milliseconds, not seconds.
+      GMAIL_RETRY_BASE_MS: 1,
+      GMAIL_RETRY_MAX_MS: 4,
+      GMAIL_RETRY_MAX_ATTEMPTS: 3,
+      MAX_MESSAGES_PER_SCAN_CYCLE: 150,
     },
   };
 
@@ -333,6 +338,7 @@ async function runAllTests() {
   console.log(`${colors.bold}╚══════════════════════════════════════════╝${colors.reset}`);
 
   const testFiles = [
+    'config.test.js',
     'filter.test.js',
     'classifier.test.js',
     'extractor.test.js',

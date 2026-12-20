@@ -48,6 +48,18 @@ const CONFIG = {
   API_REQUEST_DELAY_MS: 100,
   MAX_MESSAGES_PER_QUERY: 100,
 
+  // --- Gmail API Retry/Backoff ---
+  // Google's own guidance: start retry periods at least one second after the error.
+  GMAIL_RETRY_BASE_MS: 1000,
+  GMAIL_RETRY_MAX_MS: 16000,
+  GMAIL_RETRY_MAX_ATTEMPTS: 5,
+
+  // --- Backfill ---
+  // Caps how many messages get a full body fetch + backend extraction per
+  // scanPurchases() invocation, so a large backlog survives across multiple
+  // scan cycles instead of one long burst.
+  MAX_MESSAGES_PER_SCAN_CYCLE: 150,
+
   // --- Token ---
   TOKEN_VALIDATION_INTERVAL_MS: 5 * 60 * 1000,
   TOKEN_MIN_LIFETIME_SECONDS: 300,
