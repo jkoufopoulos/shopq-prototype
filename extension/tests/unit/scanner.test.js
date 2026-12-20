@@ -476,6 +476,39 @@ describe('Scanner - gmailRequest retry behavior', () => {
 // scanPurchases - retryable vs terminal body-fetch failures
 // ============================================================
 
+// ============================================================
+// buildDateQuery
+// ============================================================
+
+describe('Scanner - buildDateQuery', () => {
+  it('returns only newer_than when there is no cursor', () => {
+    assertEqual(scanner.buildDateQuery(60, 0), 'newer_than:60d', 'No cursor, no after:');
+  });
+
+  it('adds after: in epoch seconds when a cursor exists', () => {
+    const cursorMs = 1700000000000; // 2023-11-14T22:13:20.000Z
+    const expectedSeconds = Math.floor(cursorMs / 1000);
+    assertEqual(
+      scanner.buildDateQuery(60, cursorMs),
+      `newer_than:60d after:${expectedSeconds}`,
+      'Includes after: in whole seconds'
+    );
+  });
+
+  it('truncates (does not round) sub-second cursor values', () => {
+    const cursorMs = 1700000000999; // .999s — should truncate to :1700000000, not round up
+    assertEqual(
+      scanner.buildDateQuery(60, cursorMs),
+      'newer_than:60d after:1700000000',
+      'Truncates toward zero'
+    );
+  });
+});
+
+// ============================================================
+// scanPurchases - retryable vs terminal body-fetch failures
+// ============================================================
+
 describe('Scanner - scanPurchases error handling', () => {
   it('leaves a message unprocessed when body fetch exhausts retries on a rate limit', async () => {
     const markedProcessed = [];

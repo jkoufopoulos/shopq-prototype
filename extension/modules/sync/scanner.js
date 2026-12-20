@@ -576,6 +576,28 @@ function convertReturnCardToOrder(card, user_id) {
 // ============================================================
 
 /**
+ * Build the Gmail search date constraint. Always bounds to the last
+ * `window_days`. When an incremental cursor is provided (non-zero), also
+ * excludes already-scanned messages at the query level (via
+ * `after:<epoch_seconds>`) instead of fetching metadata for them only to
+ * discard them client-side. Gmail accepts `after:`/`before:` as Unix
+ * seconds directly, which avoids the PST-midnight interpretation the
+ * YYYY/MM/DD form uses.
+ *
+ * @param {number} window_days
+ * @param {number} lastScanInternalDateMs - 0 to skip the cursor
+ * @returns {string}
+ */
+function buildDateQuery(window_days, lastScanInternalDateMs) {
+  let query = `newer_than:${window_days}d`;
+  if (lastScanInternalDateMs) {
+    const afterSeconds = Math.floor(lastScanInternalDateMs / 1000);
+    query += ` after:${afterSeconds}`;
+  }
+  return query;
+}
+
+/**
  * Scan Gmail for purchase emails and process them as a batch.
  *
  * Flow:
@@ -631,8 +653,10 @@ async function scanPurchases(options = {}) {
   // Get last scan state for incremental
   const lastScan = await getLastScanState();
 
-  // Build date constraint for query
-  const dateQuery = `newer_than:${window_days}d`;
+  // Build date constraint for query. When incremental and a cursor exists,
+  // this excludes already-scanned messages at the query level — see
+  // buildDateQuery() below.
+  const dateQuery = buildDateQuery(window_days, incremental ? lastScan.internal_date_ms : 0);
 
   // Collect all message IDs to process
   const allMessageIds = new Set();
