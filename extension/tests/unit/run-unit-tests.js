@@ -16,6 +16,10 @@ let currentSuite = '';
 // Promises returned by async `it()` callbacks — awaited before the summary prints,
 // since require()'ing a test file only runs it synchronously up to the first await.
 const pendingTests = [];
+// Guards against a hung async test silently stalling the whole suite with
+// no diagnostic — a race against this timeout fails loudly with the test
+// name instead.
+const ASYNC_TEST_TIMEOUT_MS = 5000;
 
 // Console colors
 const colors = {
@@ -81,8 +85,15 @@ function it(name, fn) {
   }
 
   if (result && typeof result.then === 'function') {
+    const timeout = new Promise((_, reject) => {
+      setTimeout(
+        () => reject(new Error(`Timed out after ${ASYNC_TEST_TIMEOUT_MS}ms`)),
+        ASYNC_TEST_TIMEOUT_MS
+      );
+    });
+
     pendingTests.push(
-      result.catch(error => {
+      Promise.race([result, timeout]).catch(error => {
         console.log(`  ${colors.red}✗${colors.reset} ${name}`);
         console.log(`    ${colors.red}Error: ${error.message}${colors.reset}`);
         totalFailed++;
