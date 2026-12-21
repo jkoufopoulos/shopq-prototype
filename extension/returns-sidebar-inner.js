@@ -32,6 +32,7 @@ window.ReclaimSidebar = {
     returnedAccordionOpen: false,
     isEditingDate: false,
     pendingScanToast: null, // deferred toast data from scan complete (shown after orders load)
+    largeInboxNoticeActive: false, // true while the big ticking-timer notice (not just the footer bar) is showing
     // Onboarding
     onboardingCompleted: true, // assume true; flipped to false after async storage check
     onboardingWizardStep: 0,   // 0=inactive, 1-4=wizard steps
@@ -1048,16 +1049,26 @@ window.addEventListener('message', (event) => {
   // Handle scan progress updates
   if (event.data?.type === 'RECLAIM_SCAN_PROGRESS') {
     if (event.data.phase === 'sizing') {
-      const stillOnboardingScan =
-        !ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan;
-      if (stillOnboardingScan && event.data.large) {
+      // Show the ticking large-inbox timer any time the sidebar is
+      // currently displaying the empty "nothing to show yet" scanning
+      // state — true first-ever onboarding, OR a fresh sidebar session
+      // that hasn't completed a scan yet this session and has no orders
+      // on screen — as long as the backend reports a large, multi-cycle
+      // backlog. Don't fire it if orders are already visible (e.g. a
+      // routine periodic rescan of an already-populated list) — that
+      // case keeps using only the footer status bar, as today.
+      const showingEmptyScanState =
+        ReclaimSidebar.state.visibleOrders.length === 0 && !ReclaimSidebar.state.hasCompletedFirstScan;
+      if (showingEmptyScanState && event.data.large) {
         showLargeInboxNotice();
       }
       return;
     }
 
-    // During onboarding, suppress the bottom status bar — the scanning animation is enough
-    if (!ReclaimSidebar.state.onboardingCompleted) return;
+    // Suppress the bottom status bar's live text whenever a richer
+    // in-list progress indicator (the onboarding scanning animation, or
+    // the large-inbox notice) is already showing — one indicator is enough.
+    if (!ReclaimSidebar.state.onboardingCompleted || ReclaimSidebar.state.largeInboxNoticeActive) return;
 
     const { checked, processed, found, pending } = event.data;
     let progressText = 'Scanning...';
@@ -1270,6 +1281,7 @@ let _largeInboxElapsedSeconds = 0;
  */
 function showLargeInboxNotice() {
   if (_largeInboxTimerInterval) return; // already showing
+  ReclaimSidebar.state.largeInboxNoticeActive = true;
 
   if (_scanSubtitleTimer) {
     clearInterval(_scanSubtitleTimer);
@@ -1303,6 +1315,7 @@ function showLargeInboxNotice() {
  * Stop the large-inbox timer. Safe to call even if it was never started.
  */
 function stopLargeInboxNotice() {
+  ReclaimSidebar.state.largeInboxNoticeActive = false;
   if (_largeInboxTimerInterval) {
     clearInterval(_largeInboxTimerInterval);
     _largeInboxTimerInterval = null;
