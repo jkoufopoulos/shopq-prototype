@@ -62,11 +62,14 @@
       background: var(--rc-bg-secondary);
       display: flex;
       justify-content: center;
+      position: relative;
+      overflow: hidden;
     }
     .footer-btn {
       display: flex;
       align-items: center;
       gap: 6px;
+      max-width: 100%;
       padding: 6px 12px;
       border: none;
       background: transparent;
@@ -76,15 +79,40 @@
       font-size: 12px;
       transition: background 0.15s;
     }
+    .footer-btn span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .footer-btn:hover { background: var(--rc-hover-bg); }
     .footer-btn.scanning {
-      color: var(--rc-accent-primary);
       pointer-events: none;
     }
     .footer-btn.scanning svg {
+      color: var(--rc-accent-primary);
       animation: spin 1s linear infinite;
     }
-    .footer-btn svg { width: 16px; height: 16px; }
+    .footer-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* Indeterminate progress stripe — always visibly moving while scanning,
+       independent of how often the numeric count can update (Gmail API
+       rate limiting can stall the count on a single message for a while). */
+    .footer:has(.footer-btn.scanning)::after {
+      content: "";
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--rc-accent-primary), transparent);
+      background-size: 50% 100%;
+      animation: footer-stripe 1.4s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .footer:has(.footer-btn.scanning)::after { animation: none; opacity: 0.4; }
+    }
+    @keyframes footer-stripe {
+      0% { background-position: -50% 0; }
+      100% { background-position: 150% 0; }
+    }
 
     /* Section headers */
     .section {
@@ -313,8 +341,15 @@
       background: var(--rc-status-success-bg);
       color: var(--rc-status-success-text);
     }
+    .merchant-avatar.settled {
+      background: var(--rc-bg-tertiary);
+      color: var(--rc-text-tertiary);
+    }
 
-    /* Return-window progress bar — fill reflects how much of the window has elapsed */
+    /* Return-window progress bar — fill reflects how much of the window has
+       elapsed for active returns; settled (expired/returned) items get a
+       flat, muted, fully-filled bar instead, since "% elapsed" isn't a
+       meaningful signal once the window is already closed. */
     .progress-bar {
       height: 3px;
       border-radius: 2px;
@@ -329,6 +364,7 @@
     .progress-bar-fill.critical { background: var(--rc-status-critical-text); }
     .progress-bar-fill.expiring { background: var(--rc-status-warning-text); }
     .progress-bar-fill.safe { background: var(--rc-status-success-text); }
+    .progress-bar-fill.settled { background: var(--rc-text-tertiary); opacity: 0.5; }
 
     /* Urgent countdown label */
     .urgent-badge {

@@ -498,23 +498,34 @@ function renderOrderCard(order, isReturned = false) {
   let cardClass = isCritical ? 'critical' : (isExpiring ? 'expiring' : '');
   if (isExpired) cardClass += ' expired';
 
-  // Progress bar: how much of the return window has already elapsed.
-  // Falls back to a 30-day-window heuristic when purchase_date is missing.
-  let barPercent = 50;
-  if (order.purchase_date && order.return_by_date) {
-    const purchaseMs = new Date(order.purchase_date).getTime();
-    const dueMs = new Date(order.return_by_date).getTime();
-    const totalMs = dueMs - purchaseMs;
-    if (totalMs > 0) {
-      barPercent = Math.max(4, Math.min(100, ((Date.now() - purchaseMs) / totalMs) * 100));
+  // Once a return is expired or returned, "% of window elapsed" stops
+  // meaning anything — show a flat, muted, fully-filled bar (a settled
+  // state) instead of a proportional fill that invites "why isn't this
+  // 100% if it's expired?" when the underlying date math doesn't line up
+  // exactly with the day-granularity expiry check above.
+  const isSettled = isExpired || isReturned;
+  const barClass = isSettled ? 'settled' : urgencyClass;
+  let barPercent = 100;
+  if (!isSettled) {
+    // Progress bar: how much of the return window has already elapsed.
+    // Falls back to a 30-day-window heuristic when purchase_date is missing.
+    barPercent = 50;
+    if (order.purchase_date && order.return_by_date) {
+      const purchaseMs = new Date(order.purchase_date).getTime();
+      const dueMs = new Date(order.return_by_date).getTime();
+      const totalMs = dueMs - purchaseMs;
+      if (totalMs > 0) {
+        barPercent = Math.max(4, Math.min(100, ((Date.now() - purchaseMs) / totalMs) * 100));
+      }
+    } else if (daysUntil !== null && daysUntil >= 0) {
+      barPercent = Math.max(4, Math.min(100, 100 - (daysUntil / 30) * 100));
     }
-  } else if (daysUntil !== null && daysUntil >= 0) {
-    barPercent = Math.max(4, Math.min(100, 100 - (daysUntil / 30) * 100));
-  } else if (isExpired) {
-    barPercent = 100;
   }
 
-  const avatarInitial = (order.merchant_display_name || '?').trim().charAt(0).toUpperCase();
+  // Merchant names sometimes come back wrapped in literal quotes from
+  // extraction (e.g. `"Amazon.com"`) — skip leading punctuation so the
+  // avatar shows a real letter instead of a stray quote mark.
+  const avatarInitial = (order.merchant_display_name || '').match(/[A-Za-z0-9]/)?.[0]?.toUpperCase() || '?';
 
   // Icons for buttons
   const trashIcon = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>`;
@@ -531,14 +542,14 @@ function renderOrderCard(order, isReturned = false) {
 
   return `
     <div class="return-card ${cardClass} ${isReturned ? 'returned' : ''}" data-id="${escapeHtml(order.order_key)}" data-returned="${isReturned}">
-      <div class="merchant-avatar ${urgencyClass}">${escapeHtml(avatarInitial)}</div>
+      <div class="merchant-avatar ${isSettled ? 'settled' : urgencyClass}">${escapeHtml(avatarInitial)}</div>
       <div class="card-body">
         <div class="card-header">
           <span class="merchant">${escapeHtml(order.merchant_display_name)}</span>
           ${statusBadge || urgentBadge}
         </div>
         <div class="item-summary">${escapeHtml(order.item_summary)}</div>
-        <div class="progress-bar"><div class="progress-bar-fill ${urgencyClass}" style="width:${barPercent}%"></div></div>
+        <div class="progress-bar"><div class="progress-bar-fill ${barClass}" style="width:${barPercent}%"></div></div>
         <div class="card-footer">
           <span class="return-date ${dateClass}">${dateText}</span>
           <div class="card-actions">${actionButtons}</div>
@@ -1099,11 +1110,11 @@ window.addEventListener('message', (event) => {
     if (!ReclaimSidebar.state.onboardingCompleted || ReclaimSidebar.state.largeInboxNoticeActive) return;
 
     const { checked, processed, found, pending } = event.data;
-    let progressText = 'Scanning...';
+    let progressText = 'Scanning…';
     if (typeof checked === 'number' && typeof found === 'number') {
-      progressText = `Scanning... checked ${checked} emails, found ${found} purchase${found === 1 ? '' : 's'}`;
+      progressText = `${checked} checked · ${found} found`;
     } else if (typeof pending === 'number') {
-      progressText = `Processing ${pending} email${pending === 1 ? '' : 's'}...`;
+      progressText = `Processing ${pending}…`;
     }
     refreshStatus.textContent = progressText;
     if (!refreshBtn.classList.contains('scanning')) {
