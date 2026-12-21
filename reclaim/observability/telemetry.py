@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import threading
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -17,6 +18,10 @@ logger = logging.getLogger("reclaim.telemetry")
 
 _COUNTERS: dict[str, int] = {}
 _LATENCIES: dict[str, list[float]] = {}
+# Guards both dicts above. Needed once process_email_batch() calls
+# counter()/time_block() from multiple worker threads concurrently —
+# read-modify-write on a plain dict is not atomic across threads.
+_lock = threading.Lock()
 
 
 def _normalize_latency_name(metric_name: str) -> str:
@@ -45,8 +50,9 @@ def counter(name: str, increment: int = 1) -> int:
         - Modifies _COUNTERS dict (in-memory state)
         - Writes to logger (debug level)
     """
-    value = _COUNTERS.get(name, 0) + increment
-    _COUNTERS[name] = value
+    with _lock:
+        value = _COUNTERS.get(name, 0) + increment
+        _COUNTERS[name] = value
     logger.debug("counter=%s value=%s", name, value)
     return value
 
@@ -70,9 +76,10 @@ def time_block(metric_name: str) -> Iterator[None]:
         logger.debug("timing=%s seconds=%.6f", normalized, elapsed)
 
         # Record latency for percentile tracking
-        if normalized not in _LATENCIES:
-            _LATENCIES[normalized] = []
-        _LATENCIES[normalized].append(elapsed)
+        with _lock:
+            if normalized not in _LATENCIES:
+                _LATENCIES[normalized] = []
+            _LATENCIES[normalized].append(elapsed)
 
 
 def get_p95(metric_name: str) -> float:
