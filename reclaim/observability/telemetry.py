@@ -88,7 +88,8 @@ def get_p95(metric_name: str) -> float:
     Returns 0.0 if no samples recorded.
     """
     normalized = _normalize_latency_name(metric_name)
-    samples = _LATENCIES.get(normalized, [])
+    with _lock:
+        samples = list(_LATENCIES.get(normalized, []))
     if not samples:
         return 0.0
 
@@ -102,7 +103,8 @@ def get_latency_stats(metric_name: str) -> dict[str, float]:
     Get latency statistics (min, max, avg, p50, p95, p99) for a metric.
     """
     normalized = _normalize_latency_name(metric_name)
-    samples = _LATENCIES.get(normalized, [])
+    with _lock:
+        samples = list(_LATENCIES.get(normalized, []))
     if not samples:
         return {"count": 0, "min": 0.0, "max": 0.0, "avg": 0.0, "p50": 0.0, "p95": 0.0, "p99": 0.0}
 
@@ -127,4 +129,5 @@ def reset_latencies() -> None:
     Side Effects:
         - Clears _LATENCIES dict (in-memory state)
     """
-    _LATENCIES.clear()
+    with _lock:
+        _LATENCIES.clear()
