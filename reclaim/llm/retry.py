@@ -18,7 +18,7 @@ from reclaim.config import LLM_MAX_RETRIES, LLM_TIMEOUT_SECONDS
 from reclaim.infrastructure.settings import GEMINI_MAX_TOKENS, GEMINI_TEMPERATURE
 from reclaim.llm.gemini import get_gemini_model_with_options
 from reclaim.observability.logging import get_logger
-from reclaim.observability.telemetry import counter
+from reclaim.observability.telemetry import counter, time_block
 
 logger = get_logger(__name__)
 
@@ -78,7 +78,8 @@ def call_llm(
         generation_config["response_mime_type"] = "application/json"
 
     try:
-        response = model.generate_content(prompt, generation_config=generation_config)
+        with time_block(f"{counter_prefix}.llm_call"):
+            response = model.generate_content(prompt, generation_config=generation_config)
         return response.text
     except DeadlineExceeded as e:
         counter(f"returns.{counter_prefix}.timeout")
