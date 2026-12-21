@@ -1297,7 +1297,7 @@ function showLargeInboxNotice() {
   listView.innerHTML = `
     <div class="onboarding-scan onboarding-scan-large">
       <div class="onboarding-scan-timer" id="large-inbox-timer">00:00</div>
-      <div class="onboarding-scan-subtitle">Wow, you have a large inbox — this is going to take a minute or two</div>
+      <div class="onboarding-scan-subtitle">Wow, you have a large inbox — we'll keep working through it</div>
     </div>
   `;
   refreshStatus.textContent = '';
