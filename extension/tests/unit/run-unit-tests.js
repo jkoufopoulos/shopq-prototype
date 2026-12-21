@@ -187,7 +187,7 @@ function initSharedContext() {
     fetch: async () => ({ ok: false }),
     chrome: {
       storage: { local: { get: async () => ({}), set: async () => {} } },
-      alarms: { create: () => {}, clear: () => {} },
+      alarms: { create: () => {}, clear: () => {}, get: async () => null },
       tabs: { get: async () => ({}), sendMessage: async () => {} },
       runtime: { id: 'test-extension-id' },
     },
