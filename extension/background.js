@@ -33,6 +33,7 @@ importScripts(
   'modules/shared/utils.js',
   'modules/gmail/auth.js',
   'modules/storage/schema.js',
+  'modules/storage/crypto.js',
   'modules/storage/resolution.js',
   'modules/storage/store.js',
   // Pipeline: Domain filter (P1) + Lifecycle/deadline computation (P8)

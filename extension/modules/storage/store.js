@@ -67,6 +67,35 @@ function withStorageLock(fn) {
 }
 
 // ============================================================
+// ENCRYPTION HELPERS (SEC-009)
+// ============================================================
+// encryptOrder/decryptOrder/encryptOrderEmail/decryptOrderEmail come from
+// crypto.js (loaded earlier via importScripts). Decryption is a no-op for
+// fields that were never encrypted (pre-SEC-009 records), so these are
+// safe to call unconditionally on every read/write path below.
+
+/**
+ * Decrypt every Order in a raw (order_key -> Order) map.
+ * Used only where matching/merge logic needs plaintext across many
+ * entries at once (upsertOrder's entity resolution) — single-entry
+ * reads/writes decrypt just the one entry they touch instead.
+ */
+async function _decryptOrdersMap(rawOrders) {
+  const entries = await Promise.all(
+    Object.entries(rawOrders).map(async ([key, order]) => [key, await decryptOrder(order)])
+  );
+  return Object.fromEntries(entries);
+}
+
+/** Encrypt every Order in a plaintext (order_key -> Order) map. */
+async function _encryptOrdersMap(orders) {
+  const entries = await Promise.all(
+    Object.entries(orders).map(async ([key, order]) => [key, await encryptOrder(order)])
+  );
+  return Object.fromEntries(entries);
+}
+
+// ============================================================
 // INITIALIZATION
 // ============================================================
 
@@ -153,7 +182,8 @@ async function backfillMerchantIndex() {
 async function getOrder(order_key) {
   const result = await chrome.storage.local.get(STORAGE_KEYS.ORDERS_BY_KEY);
   const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  return orders[order_key] || null;
+  const order = orders[order_key];
+  return order ? decryptOrder(order) : null;
 }
 
 /**
@@ -164,7 +194,8 @@ async function getOrder(order_key) {
 async function getAllOrders() {
   const result = await chrome.storage.local.get(STORAGE_KEYS.ORDERS_BY_KEY);
   const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  return Object.values(orders);
+  const decrypted = await _decryptOrdersMap(orders);
+  return Object.values(decrypted);
 }
 
 /**
@@ -211,7 +242,8 @@ async function findOrderByOrderId(order_id) {
   if (!order_key) return null;
 
   const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  return orders[order_key] || null;
+  const order = orders[order_key];
+  return order ? decryptOrder(order) : null;
 }
 
 /**
@@ -233,7 +265,8 @@ async function findOrderByTracking(tracking_number) {
   if (!order_key) return null;
 
   const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  return orders[order_key] || null;
+  const order = orders[order_key];
+  return order ? decryptOrder(order) : null;
 }
 
 // resolveMatchingOrder() is provided by resolution.js (loaded earlier via importScripts)
@@ -256,7 +289,10 @@ async function upsertOrder(order) {
     STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT,
   ]);
 
-  const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
+  // Decrypted in full: entity resolution below compares plaintext
+  // order_id/tracking_number across every same-merchant candidate, not
+  // just the single entry this call ends up writing.
+  const orders = await _decryptOrdersMap(result[STORAGE_KEYS.ORDERS_BY_KEY] || {});
   const orderIdIndex = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
   const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
   const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
@@ -366,9 +402,9 @@ async function upsertOrder(order) {
     }
   }
 
-  // Atomic write
+  // Atomic write (re-encrypt the whole map — every entry above was decrypted on read)
   await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDERS_BY_KEY]: orders,
+    [STORAGE_KEYS.ORDERS_BY_KEY]: await _encryptOrdersMap(orders),
     [STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID]: orderIdIndex,
     [STORAGE_KEYS.ORDER_KEY_BY_TRACKING]: trackingIndex,
     [STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT]: merchantIndex,
@@ -377,22 +413,6 @@ async function upsertOrder(order) {
   console.log(STORE_LOG_PREFIX, 'Upserted order:', order.order_key, order.merchant_display_name);
   return order;
   }); // end withStorageLock
-}
-
-/**
- * Clear all orders and their indices.
- * Used before batch upsert to remove stale data from previous scans.
- *
- * @returns {Promise<void>}
- */
-async function clearOrders() {
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDERS_BY_KEY]: {},
-    [STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID]: {},
-    [STORAGE_KEYS.ORDER_KEY_BY_TRACKING]: {},
-    [STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT]: {},
-  });
-  console.log(STORE_LOG_PREFIX, 'Cleared all orders and indices');
 }
 
 /**
@@ -429,15 +449,16 @@ async function updateOrderStatus(order_key, status) {
   const result = await chrome.storage.local.get(STORAGE_KEYS.ORDERS_BY_KEY);
   const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
 
-  const order = orders[order_key];
-  if (!order) return null;
+  const rawOrder = orders[order_key];
+  if (!rawOrder) return null;
+  const order = await decryptOrder(rawOrder);
 
   // Update status and timestamp
   order.order_status = status;
   order.updated_at = new Date().toISOString();
 
   // Save directly to bypass upsertOrder's terminal status preservation
-  orders[order_key] = order;
+  orders[order_key] = await encryptOrder(order);
   await chrome.storage.local.set({ [STORAGE_KEYS.ORDERS_BY_KEY]: orders });
 
   console.log(STORE_LOG_PREFIX, 'Updated order status:', order_key, '->', status);
@@ -494,13 +515,16 @@ async function mergeOrders(target_order_key, source_order_key) {
   const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
   const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
 
-  const target = orders[target_order_key];
-  const source = orders[source_order_key];
+  const rawTarget = orders[target_order_key];
+  const rawSource = orders[source_order_key];
 
-  if (!target || !source) {
+  if (!rawTarget || !rawSource) {
     console.warn(STORE_LOG_PREFIX, 'Merge failed: missing order(s)');
     return null;
   }
+
+  const target = await decryptOrder(rawTarget);
+  const source = await decryptOrder(rawSource);
 
   // Propagate terminal status: if source has a terminal status and target doesn't,
   // the merged result inherits it (cancellation/returned signals are sticky)
@@ -536,8 +560,9 @@ async function mergeOrders(target_order_key, source_order_key) {
   // Update timestamp
   target.updated_at = new Date().toISOString();
 
-  // Delete source order
+  // Delete source order, store re-encrypted target
   delete orders[source_order_key];
+  orders[target_order_key] = await encryptOrder(target);
 
   // Update indices: redirect source's order_id/tracking to target
   if (source.order_id && orderIdIndex[source.order_id] === source_order_key) {
@@ -593,7 +618,8 @@ async function mergeOrders(target_order_key, source_order_key) {
 async function getOrderEmail(email_id) {
   const result = await chrome.storage.local.get(STORAGE_KEYS.ORDER_EMAILS_BY_ID);
   const emails = result[STORAGE_KEYS.ORDER_EMAILS_BY_ID] || {};
-  return emails[email_id] || null;
+  const email = emails[email_id];
+  return email ? decryptOrderEmail(email) : null;
 }
 
 /**
@@ -607,7 +633,7 @@ async function storeOrderEmail(orderEmail) {
     const result = await chrome.storage.local.get(STORAGE_KEYS.ORDER_EMAILS_BY_ID);
     const emails = result[STORAGE_KEYS.ORDER_EMAILS_BY_ID] || {};
 
-    emails[orderEmail.email_id] = orderEmail;
+    emails[orderEmail.email_id] = await encryptOrderEmail(orderEmail);
 
     await chrome.storage.local.set({
       [STORAGE_KEYS.ORDER_EMAILS_BY_ID]: emails,
@@ -630,22 +656,6 @@ async function updateOrderEmailExtracted(email_id, extracted) {
 
   orderEmail.extracted = extracted;
   orderEmail.processed = true;
-
-  return storeOrderEmail(orderEmail);
-}
-
-/**
- * Update an OrderEmail with LLM extraction results.
- *
- * @param {string} email_id
- * @param {LLMExtraction} llm_extraction
- * @returns {Promise<OrderEmail|null>}
- */
-async function updateOrderEmailLLM(email_id, llm_extraction) {
-  const orderEmail = await getOrderEmail(email_id);
-  if (!orderEmail) return null;
-
-  orderEmail.llm_extraction = llm_extraction;
 
   return storeOrderEmail(orderEmail);
 }
@@ -699,24 +709,6 @@ async function markEmailProcessed(email_id) {
         [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: processed,
       });
     }
-  });
-}
-
-/**
- * Mark multiple emails as processed (batch operation).
- *
- * @param {string[]} email_ids
- * @returns {Promise<void>}
- */
-async function markEmailsProcessed(email_ids) {
-  return withStorageLock(async () => {
-    const processed = await _getProcessedMap();
-    for (const id of email_ids) {
-      processed[id] = 1;
-    }
-    await chrome.storage.local.set({
-      [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: processed,
-    });
   });
 }
 
@@ -904,27 +896,6 @@ async function clearAllStorage() {
 }
 
 /**
- * Reset pipeline data while preserving user settings (merchant rules, label cache).
- * Called on extension reload to ensure pipeline improvements take effect immediately.
- *
- * @returns {Promise<void>}
- */
-async function resetPipelineData() {
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDERS_BY_KEY]: {},
-    [STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID]: {},
-    [STORAGE_KEYS.ORDER_KEY_BY_TRACKING]: {},
-    [STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT]: {},
-    [STORAGE_KEYS.ORDER_EMAILS_BY_ID]: {},
-    [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: {},
-    [STORAGE_KEYS.TEMPLATE_CACHE]: {},
-    [STORAGE_KEYS.LAST_SCAN_EPOCH_MS]: 0,
-    [STORAGE_KEYS.LAST_SCAN_INTERNAL_DATE_MS]: 0,
-  });
-  console.log(STORE_LOG_PREFIX, 'Reset pipeline data (preserved merchant rules)');
-}
-
-/**
  * Soft reset: clear scan state so emails get re-evaluated, but preserve existing orders.
  * Called on extension update so cards persist across reloads while allowing
  * updated pipeline code to re-process emails.
@@ -1057,112 +1028,6 @@ async function findExistingOrder(order_id, tracking_number) {
   }
 
   return null;
-}
-
-/**
- * Delete an Order by order_key.
- * Also removes entries from indices.
- *
- * @param {string} order_key
- * @returns {Promise<boolean>} True if deleted, false if not found
- */
-async function deleteOrder(order_key) {
-  return withStorageLock(async () => {
-  const result = await chrome.storage.local.get([
-    STORAGE_KEYS.ORDERS_BY_KEY,
-    STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID,
-    STORAGE_KEYS.ORDER_KEY_BY_TRACKING,
-    STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT,
-  ]);
-
-  const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  const orderIdIndex = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
-  const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
-  const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
-
-  const order = orders[order_key];
-  if (!order) {
-    console.log(STORE_LOG_PREFIX, 'Delete failed: order not found:', order_key);
-    return false;
-  }
-
-  // Remove from indices
-  if (order.order_id && orderIdIndex[order.order_id] === order_key) {
-    delete orderIdIndex[order.order_id];
-  }
-  if (order.tracking_number && trackingIndex[order.tracking_number] === order_key) {
-    delete trackingIndex[order.tracking_number];
-  }
-
-  // Remove from merchant index
-  const merchant = computeNormalizedMerchant(order);
-  if (merchant && merchantIndex[merchant]) {
-    merchantIndex[merchant] = merchantIndex[merchant].filter(k => k !== order_key);
-    if (merchantIndex[merchant].length === 0) {
-      delete merchantIndex[merchant];
-    }
-  }
-
-  // Delete the order
-  delete orders[order_key];
-
-  // Atomic write
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDERS_BY_KEY]: orders,
-    [STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID]: orderIdIndex,
-    [STORAGE_KEYS.ORDER_KEY_BY_TRACKING]: trackingIndex,
-    [STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT]: merchantIndex,
-  });
-
-  console.log(STORE_LOG_PREFIX, 'Deleted order:', order_key);
-  return true;
-  }); // end withStorageLock
-}
-
-/**
- * Update order_id index to point to a specific order_key.
- * Used for merge escalation and key upgrades.
- *
- * @param {string} order_id
- * @param {string} order_key
- * @returns {Promise<void>}
- */
-async function updateOrderIdIndex(order_id, order_key) {
-  if (!order_id || !order_key) return;
-
-  const result = await chrome.storage.local.get(STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID);
-  const index = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
-
-  index[order_id] = order_key;
-
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID]: index,
-  });
-
-  console.log(STORE_LOG_PREFIX, 'Updated order_id index:', order_id, '->', order_key);
-}
-
-/**
- * Update tracking index to point to a specific order_key.
- * Used for merge escalation and key upgrades.
- *
- * @param {string} tracking_number
- * @param {string} order_key
- * @returns {Promise<void>}
- */
-async function updateTrackingIndex(tracking_number, order_key) {
-  if (!tracking_number || !order_key) return;
-
-  const result = await chrome.storage.local.get(STORAGE_KEYS.ORDER_KEY_BY_TRACKING);
-  const index = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
-
-  index[tracking_number] = order_key;
-
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.ORDER_KEY_BY_TRACKING]: index,
-  });
-
-  console.log(STORE_LOG_PREFIX, 'Updated tracking index:', tracking_number, '->', order_key);
 }
 
 // ============================================================
