@@ -701,6 +701,7 @@ async function scanPurchases(options = {}) {
   // ---- Phase 1: Collect emails that pass local filter ----
   const emailsForBackend = [];
   const emailMetas = [];
+  let liveChecked = 0;
 
   for (const messageId of allMessageIds) {
     // Cap the expensive half of this loop (full body fetch + backend
@@ -713,6 +714,18 @@ async function scanPurchases(options = {}) {
       stats.capped = true;
       break;
     }
+
+    // Live progress during the slow per-message loop (metadata + body
+    // fetch, including any rate-limit retries) — without this, the status
+    // bar shows a frozen total (stats.total never changes here) for
+    // however long this loop takes, then jumps once batch-sending starts.
+    liveChecked++;
+    broadcastScanProgress({
+      phase: 'processing',
+      checked: liveChecked,
+      total: stats.total,
+      found: 0,
+    });
 
     try {
       // Get message metadata
@@ -807,7 +820,7 @@ async function scanPurchases(options = {}) {
 
   broadcastScanProgress({
     phase: 'processing',
-    checked: stats.total,
+    checked: liveChecked,
     pending: emailsForBackend.length,
     found: 0,
   });
@@ -867,7 +880,7 @@ async function scanPurchases(options = {}) {
 
           broadcastScanProgress({
             phase: 'processing',
-            checked: stats.total,
+            checked: liveChecked,
             processed: stats.processed,
             found: batchCards.length,
           });
