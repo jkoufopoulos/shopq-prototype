@@ -1065,6 +1065,15 @@ window.addEventListener('message', (event) => {
 
   // Handle scan progress updates
   if (event.data?.type === 'RECLAIM_SCAN_PROGRESS') {
+    if (event.data.phase === 'sizing') {
+      const stillOnboardingScan =
+        !ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan;
+      if (stillOnboardingScan && event.data.large) {
+        showLargeInboxNotice();
+      }
+      return;
+    }
+
     // During onboarding, suppress the bottom status bar — the scanning animation is enough
     if (!ReclaimSidebar.state.onboardingCompleted) return;
 
@@ -1084,14 +1093,26 @@ window.addEventListener('message', (event) => {
   // Handle scan complete notification
   if (event.data?.type === 'RECLAIM_SCAN_COMPLETE') {
     console.log('Reclaim Returns: Scan complete', event.data);
+
+    // Check if this is the first scan during onboarding. Matches the
+    // 'sizing'-phase check above: both onboardingCompleted and
+    // hasCompletedFirstScan must still be false.
+    const isOnboarding = !ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan;
+    const capped = event.data.result?.stats?.capped === true;
+
+    if (isOnboarding && capped) {
+      // More cycles remain — the backfill alarm will trigger the next one
+      // shortly. Keep the scanning view (and the large-inbox timer, if
+      // showing) up; don't advance to the wizard yet.
+      return;
+    }
+
     ReclaimSidebar.state.hasCompletedFirstScan = true;
     refreshBtn.classList.remove('scanning');
     refreshStatus.textContent = '';
     // Stop rotating subtitle timer
     if (_scanSubtitleTimer) { clearInterval(_scanSubtitleTimer); _scanSubtitleTimer = null; }
-
-    // Check if this is the first scan during onboarding
-    const isOnboarding = !ReclaimSidebar.state.onboardingCompleted;
+    stopLargeInboxNotice();
 
     if (!isOnboarding) {
       // Defer toast until orders data arrives so we can include expiring count
@@ -1251,6 +1272,59 @@ function renderScanningAnimation() {
       clearInterval(_scanSubtitleTimer);
     }
   }, 6000);
+}
+
+let _largeInboxTimerInterval = null;
+let _largeInboxElapsedSeconds = 0;
+
+/**
+ * Replace the onboarding scan animation with a ticking elapsed-time timer,
+ * shown only when the scanner has told us (via the 'sizing' phase) that this
+ * inbox has more candidates than fit in one scan cycle. The timer only
+ * starts once this is called — right after the 'sizing' broadcast, before
+ * the slow per-email work begins — and backfill cycles now chain within
+ * about a minute of each other (not up to 45 minutes), so the elapsed time
+ * shown here reads as genuine scanning time, not inflated by idle gaps.
+ */
+function showLargeInboxNotice() {
+  if (_largeInboxTimerInterval) return; // already showing
+
+  if (_scanSubtitleTimer) {
+    clearInterval(_scanSubtitleTimer);
+    _scanSubtitleTimer = null;
+  }
+
+  listView.innerHTML = `
+    <div class="onboarding-scan onboarding-scan-large">
+      <div class="onboarding-scan-timer" id="large-inbox-timer">00:00</div>
+      <div class="onboarding-scan-subtitle">Wow, you have a large inbox — this is going to take a minute or two</div>
+    </div>
+  `;
+  refreshStatus.textContent = '';
+
+  _largeInboxElapsedSeconds = 0;
+  _largeInboxTimerInterval = setInterval(() => {
+    _largeInboxElapsedSeconds += 1;
+    const el = document.getElementById('large-inbox-timer');
+    if (!el) {
+      clearInterval(_largeInboxTimerInterval);
+      _largeInboxTimerInterval = null;
+      return;
+    }
+    const m = String(Math.floor(_largeInboxElapsedSeconds / 60)).padStart(2, '0');
+    const s = String(_largeInboxElapsedSeconds % 60).padStart(2, '0');
+    el.textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+/**
+ * Stop the large-inbox timer. Safe to call even if it was never started.
+ */
+function stopLargeInboxNotice() {
+  if (_largeInboxTimerInterval) {
+    clearInterval(_largeInboxTimerInterval);
+    _largeInboxTimerInterval = null;
+  }
 }
 
 // ----- Wizard -----
