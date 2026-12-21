@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from reclaim.config import PIPELINE_MIN_BODY_CHARS
+from reclaim.config import LLM_MAX_WORKERS, PIPELINE_MIN_BODY_CHARS
 from reclaim.infrastructure.llm_budget import check_budget, record_llm_call
 from reclaim.observability.logging import get_logger
 from reclaim.observability.telemetry import counter, log_event
@@ -549,6 +550,36 @@ class ReturnableReceiptExtractor:
                 suppressed.append(result)
         return suppressed
 
+    def _process_one_email(
+        self,
+        user_id: str,
+        email: dict[str, Any],
+    ) -> ExtractionResult:
+        """
+        Process a single email, converting any exception into a failed
+        ExtractionResult rather than propagating it. Extracted from the
+        former inline loop body in process_email_batch() so it can be
+        submitted to a thread pool, one call per email.
+        """
+        try:
+            return self.extract_from_email(
+                user_id=user_id,
+                email_id=email["id"],
+                from_address=email.get("from", ""),
+                subject=email.get("subject", ""),
+                body=email.get("body", ""),
+                received_at=email.get("received_at"),
+                body_html=email.get("body_html"),
+            )
+        except Exception as e:
+            logger.error("Failed to process email %s: %s", email.get("id"), e)
+            counter("returns.extraction.error")
+            return ExtractionResult(
+                success=False,
+                rejection_reason=f"error:{str(e)[:100]}",
+                stage_reached=ExtractionStage.ERROR,
+            )
+
     def process_email_batch(
         self,
         user_id: str,
@@ -556,6 +587,12 @@ class ReturnableReceiptExtractor:
     ) -> list[ExtractionResult]:
         """
         Process a batch of emails and deduplicate results.
+
+        Runs each email's classify-then-extract pipeline concurrently,
+        bounded by LLM_MAX_WORKERS — the classifier/extractor sequence stays
+        sequential *within* one email (extractor only runs if the classifier
+        says returnable), but multiple emails' pipelines run in parallel
+        across worker threads.
 
         Args:
             user_id: User who owns these emails
@@ -568,34 +605,17 @@ class ReturnableReceiptExtractor:
                     - received_at: Optional datetime
 
         Returns:
-            List of ExtractionResult for each email (deduplicated)
+            List of ExtractionResult for each email (deduplicated), in the
+            same order as the input `emails` list regardless of which
+            worker finishes first.
         """
-        results = []
-
-        for email in emails:
-            try:
-                result = self.extract_from_email(
-                    user_id=user_id,
-                    email_id=email["id"],
-                    from_address=email.get("from", ""),
-                    subject=email.get("subject", ""),
-                    body=email.get("body", ""),
-                    received_at=email.get("received_at"),
-                    body_html=email.get("body_html"),
+        with ThreadPoolExecutor(max_workers=LLM_MAX_WORKERS) as executor:
+            results = list(
+                executor.map(
+                    lambda email: self._process_one_email(user_id, email),
+                    emails,
                 )
-                results.append(result)
-
-            except Exception as e:
-                logger.error("Failed to process email %s: %s", email.get("id"), e)
-                counter("returns.extraction.error")
-                # Create error result
-                results.append(
-                    ExtractionResult(
-                        success=False,
-                        rejection_reason=f"error:{str(e)[:100]}",
-                        stage_reached=ExtractionStage.ERROR,
-                    )
-                )
+            )
 
         # Deduplicate successful results
         results = self._deduplicate_results(results)

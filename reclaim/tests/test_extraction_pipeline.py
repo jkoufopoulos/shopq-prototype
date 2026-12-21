@@ -9,11 +9,13 @@ Tests the full flow:
 Run with: RECLAIM_USE_LLM=false pytest tests/integration/test_extraction_pipeline.py -v
 """
 
+import threading
+import time
 from datetime import datetime
 
 import pytest
 
-from reclaim.returns.extractor import ExtractionResult, ReturnableReceiptExtractor
+from reclaim.returns.extractor import ExtractionResult, ExtractionStage, ReturnableReceiptExtractor
 from reclaim.returns.field_extractor import ReturnFieldExtractor
 from reclaim.returns.filters import FilterResult, MerchantDomainFilter
 from reclaim.returns.models import ReturnConfidence
@@ -357,6 +359,95 @@ class TestBatchProcessing:
         assert not results[0].success
         # Second email might pass (unknown store with shopping keywords)
         # Depending on LLM status, could be success or rejected at classifier
+
+
+# =============================================================================
+# Batch Concurrency Tests
+# =============================================================================
+
+
+class TestBatchConcurrency:
+    """Test that process_email_batch() runs per-email work concurrently,
+    bounded by LLM_MAX_WORKERS, while still preserving input order in the
+    returned results."""
+
+    @pytest.fixture
+    def extractor(self):
+        return ReturnableReceiptExtractor()
+
+    def test_preserves_input_order_under_variable_delay(self, extractor, monkeypatch):
+        """Emails that finish out of order internally must still come back
+        in input order. _process_one_email is monkeypatched directly so
+        this test exercises only the orchestration logic (ThreadPoolExecutor
+        + result collection), not the classifier/extractor business logic,
+        which is already covered elsewhere in this file. Each fake result is
+        a real ExtractionResult(success=False, ...) — not a bare value —
+        so it safely short-circuits process_email_batch()'s dedup/cancellation
+        tail (_deduplicate_results() returns results unchanged when none of
+        them are successful, rather than crashing on a non-ExtractionResult)."""
+        emails = [{"id": f"msg_{i}"} for i in range(6)]
+        call_log = []
+        lock = threading.Lock()
+
+        def fake_process_one(user_id, email):
+            idx = int(email["id"].split("_")[1])
+            # Earlier-indexed emails sleep longer, so they'd finish LAST in
+            # wall-clock time if the implementation didn't preserve order.
+            time.sleep(0.02 * (len(emails) - idx))
+            with lock:
+                call_log.append(idx)
+            return ExtractionResult(
+                success=False,
+                rejection_reason=email["id"],
+                stage_reached=ExtractionStage.ERROR,
+            )
+
+        monkeypatch.setattr(extractor, "_process_one_email", fake_process_one)
+
+        results = extractor.process_email_batch("test_user", emails)
+
+        assert [r.rejection_reason for r in results] == [e["id"] for e in emails], (
+            "Results must preserve input order despite out-of-order completion"
+        )
+        assert call_log != sorted(call_log), (
+            "Sanity check: calls must genuinely complete out of order, "
+            "otherwise this test doesn't actually exercise the ordering guarantee"
+        )
+
+    def test_respects_max_workers_concurrency_bound(self, extractor, monkeypatch):
+        """Observed concurrent in-flight calls must never exceed
+        LLM_MAX_WORKERS, and must exceed 1 (otherwise this is accidentally
+        still fully sequential)."""
+        from reclaim.config import LLM_MAX_WORKERS
+
+        emails = [{"id": f"msg_{i}"} for i in range(LLM_MAX_WORKERS * 3)]
+        lock = threading.Lock()
+        state = {"in_flight": 0, "max_observed": 0}
+
+        def fake_process_one(user_id, email):
+            with lock:
+                state["in_flight"] += 1
+                state["max_observed"] = max(state["max_observed"], state["in_flight"])
+            time.sleep(0.02)
+            with lock:
+                state["in_flight"] -= 1
+            return ExtractionResult(
+                success=False,
+                rejection_reason=email["id"],
+                stage_reached=ExtractionStage.ERROR,
+            )
+
+        monkeypatch.setattr(extractor, "_process_one_email", fake_process_one)
+
+        extractor.process_email_batch("test_user", emails)
+
+        assert state["max_observed"] <= LLM_MAX_WORKERS, (
+            f"Observed {state['max_observed']} concurrent calls, "
+            f"expected no more than LLM_MAX_WORKERS={LLM_MAX_WORKERS}"
+        )
+        assert state["max_observed"] > 1, (
+            "Sanity check: calls should actually overlap, not run fully sequentially"
+        )
 
 
 # =============================================================================
