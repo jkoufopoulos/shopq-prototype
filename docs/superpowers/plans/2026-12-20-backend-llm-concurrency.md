@@ -535,6 +535,24 @@ import threading
 import time
 ```
 
+**Important — `process_email_batch()`'s return values flow through
+`_deduplicate_results()` before the method returns (`extractor.py:621`), which does
+`r.success` / `r.card` on every element unconditionally (`extractor.py:659-660`). The
+fake stand-ins below must therefore be real `ExtractionResult(success=False, ...)`
+instances, not bare strings — a bare string crashes with
+`AttributeError: 'str' object has no attribute 'success'` before the method even
+returns.** This means `ExtractionStage` needs importing too. Find:
+
+```python
+from reclaim.returns.extractor import ExtractionResult, ReturnableReceiptExtractor
+```
+
+Replace with:
+
+```python
+from reclaim.returns.extractor import ExtractionResult, ExtractionStage, ReturnableReceiptExtractor
+```
+
 Then add a new test class, after `TestBatchProcessing` (i.e. after the existing
 `test_batch_with_mixed_emails` test, before the `TestCancellationDetection` section):
 
@@ -558,7 +576,11 @@ class TestBatchConcurrency:
         in input order. _process_one_email is monkeypatched directly so
         this test exercises only the orchestration logic (ThreadPoolExecutor
         + result collection), not the classifier/extractor business logic,
-        which is already covered elsewhere in this file."""
+        which is already covered elsewhere in this file. Each fake result is
+        a real ExtractionResult(success=False, ...) — not a bare value —
+        so it safely short-circuits process_email_batch()'s dedup/cancellation
+        tail (_deduplicate_results() returns results unchanged when none of
+        them are successful, rather than crashing on a non-ExtractionResult)."""
         emails = [{"id": f"msg_{i}"} for i in range(6)]
         call_log = []
         lock = threading.Lock()
@@ -570,13 +592,17 @@ class TestBatchConcurrency:
             time.sleep(0.02 * (len(emails) - idx))
             with lock:
                 call_log.append(idx)
-            return email["id"]
+            return ExtractionResult(
+                success=False,
+                rejection_reason=email["id"],
+                stage_reached=ExtractionStage.ERROR,
+            )
 
         monkeypatch.setattr(extractor, "_process_one_email", fake_process_one)
 
         results = extractor.process_email_batch("test_user", emails)
 
-        assert results == [e["id"] for e in emails], (
+        assert [r.rejection_reason for r in results] == [e["id"] for e in emails], (
             "Results must preserve input order despite out-of-order completion"
         )
         assert call_log != sorted(call_log), (
@@ -601,7 +627,11 @@ class TestBatchConcurrency:
             time.sleep(0.02)
             with lock:
                 state["in_flight"] -= 1
-            return email["id"]
+            return ExtractionResult(
+                success=False,
+                rejection_reason=email["id"],
+                stage_reached=ExtractionStage.ERROR,
+            )
 
         monkeypatch.setattr(extractor, "_process_one_email", fake_process_one)
 
