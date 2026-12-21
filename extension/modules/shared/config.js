@@ -59,6 +59,11 @@ const CONFIG = {
   // scanPurchases() invocation, so a large backlog survives across multiple
   // scan cycles instead of one long burst.
   MAX_MESSAGES_PER_SCAN_CYCLE: 150,
+  // How often the backfill alarm re-fires while a backfill is in progress.
+  // Chrome enforces a 1-minute minimum on repeating alarms (this project's
+  // minimum_chrome_version: 116 already assumes that floor), so 1 minute is
+  // the fastest safe cadence, not an arbitrary choice.
+  BACKFILL_ALARM_INTERVAL_MS: 60 * 1000,
 
   // --- Token ---
   TOKEN_VALIDATION_INTERVAL_MS: 5 * 60 * 1000,

@@ -674,6 +674,8 @@ async function initializeVisualLayer() {
         processed: message.processed,
         pending: message.pending,
         found: message.found,
+        total: message.total,
+        large: message.large,
       });
     }
   }
