@@ -279,6 +279,7 @@ class TestReturnFieldExtractor:
         def fake_call_llm_with_retry(prompt, system_instruction=None, response_schema=None):
             captured["prompt"] = prompt
             captured["system_instruction"] = system_instruction
+            captured["response_schema"] = response_schema
             return '{"merchant_name": "Nike", "item_summary": "shoes"}'
 
         monkeypatch.setattr(extractor, "_call_llm_with_retry", fake_call_llm_with_retry)
