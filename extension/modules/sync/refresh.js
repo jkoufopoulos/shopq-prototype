@@ -147,11 +147,18 @@ async function triggerScan(window_days, trigger) {
       skipPersistence: true, // Don't save to backend DB — sidebar reads from IndexedDB
     });
 
-    if (effective_window_days === SCAN_WINDOWS.FULL && !result.stats.capped) {
+    if (result.stats.capped) {
+      // Any capped result means there's more backlog to work through,
+      // regardless of what the stale backfillComplete flag said coming in
+      // (e.g. it may have been set true by an earlier scan that completed
+      // uncapped before the backlog grew past the per-cycle limit again).
+      // Re-engage backfill mode so subsequent triggers are forced to the
+      // full window and the fast chaining alarm keeps making progress.
+      await setBackfillComplete(false);
+      await startBackfillAlarm();
+    } else if (effective_window_days === SCAN_WINDOWS.FULL) {
       await setBackfillComplete(true);
       stopBackfillAlarm();
-    } else if (!backfillComplete) {
-      await startBackfillAlarm();
     }
 
     refreshState.lastScanEnd = Date.now();

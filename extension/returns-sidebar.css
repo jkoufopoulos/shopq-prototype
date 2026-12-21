@@ -264,9 +264,11 @@
 
     /* Return cards */
     .return-card {
+      display: flex;
+      gap: 10px;
       background: var(--rc-bg-primary);
       border: 1px solid var(--rc-border-primary);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 12px;
       margin-bottom: 8px;
       cursor: pointer;
@@ -276,44 +278,69 @@
       box-shadow: var(--rc-shadow-sm);
       border-color: var(--rc-border-medium);
     }
-    .return-card.expiring {
-      border-left: 3px solid var(--rc-status-warning-text);
-    }
     .return-card.critical {
-      border-left: 3px solid var(--rc-status-critical-text);
       background: var(--rc-status-critical-card-bg);
     }
 
-    /* Urgent countdown badge */
-    .urgent-badge {
-      display: inline-flex;
+    .card-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Merchant initial avatar — color-coded by urgency instead of a left border */
+    .merchant-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      flex-shrink: 0;
+      display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-size: 11px;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+      background: var(--rc-bg-tertiary);
+      color: var(--rc-text-secondary);
+    }
+    .merchant-avatar.critical {
+      background: var(--rc-status-critical-bg);
+      color: var(--rc-status-critical-text);
+    }
+    .merchant-avatar.expiring {
+      background: var(--rc-status-warning-bg);
+      color: var(--rc-status-warning-text);
+    }
+    .merchant-avatar.safe {
+      background: var(--rc-status-success-bg);
+      color: var(--rc-status-success-text);
+    }
+
+    /* Return-window progress bar — fill reflects how much of the window has elapsed */
+    .progress-bar {
+      height: 3px;
+      border-radius: 2px;
+      background: var(--rc-border-primary);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+    }
+    .progress-bar-fill.critical { background: var(--rc-status-critical-text); }
+    .progress-bar-fill.expiring { background: var(--rc-status-warning-text); }
+    .progress-bar-fill.safe { background: var(--rc-status-success-text); }
+
+    /* Urgent countdown label */
+    .urgent-badge {
+      font-size: 11.5px;
       font-weight: 600;
       white-space: nowrap;
     }
     .urgent-badge.critical {
-      background: var(--rc-status-critical-text);
-      color: var(--rc-urgent-badge-text);
-      animation: badge-pulse 1.5s ease-in-out infinite;
+      color: var(--rc-status-critical-text);
     }
     .urgent-badge.warning {
-      background: var(--rc-status-warning-text);
-      color: var(--rc-urgent-badge-text);
-    }
-    .urgent-badge .dot {
-      width: 6px;
-      height: 6px;
-      background: currentColor;
-      border-radius: 50%;
-      opacity: 0.7;
-    }
-    @keyframes badge-pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.85; transform: scale(1.02); }
+      color: var(--rc-status-warning-text);
     }
 
     .card-header {
@@ -323,7 +350,7 @@
       margin-bottom: 4px;
     }
     .merchant {
-      font-weight: 500;
+      font-weight: 600;
       color: var(--rc-text-primary);
       font-size: 14px;
     }
@@ -446,13 +473,22 @@
 
     /* Empty state */
     .empty-state {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       text-align: center;
-      padding: 40px 20px;
+      padding: 24px 20px;
       color: var(--rc-text-secondary);
     }
     .empty-state .icon {
-      font-size: 48px;
       margin-bottom: 16px;
+      color: var(--rc-text-tertiary);
+    }
+    .empty-state .icon svg {
+      width: 40px;
+      height: 40px;
     }
     .empty-state p {
       margin-bottom: 8px;
@@ -484,6 +520,9 @@
     }
     .detail-view.active {
       display: block;
+    }
+    .list-view {
+      height: 100%;
     }
     .list-view.hidden {
       display: none;
@@ -1468,7 +1507,7 @@
       justify-content: center;
       text-align: center;
       padding: 48px 24px;
-      min-height: 280px;
+      height: 100%;
     }
 
     .onboarding-scan-icon {

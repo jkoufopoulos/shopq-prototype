@@ -48,7 +48,7 @@ def get_gemini_model():
     global _backend
     # Read env vars fresh (settings.py may have stale values if loaded before dotenv)
     project = os.getenv("GOOGLE_CLOUD_PROJECT") or GOOGLE_CLOUD_PROJECT
-    location = os.getenv("GEMINI_LOCATION", "") or GEMINI_LOCATION or "us-central1"
+    location = os.getenv("GEMINI_LOCATION", "") or GEMINI_LOCATION or "global"
 
     # Try Vertex AI first (production / Cloud Run)
     try:

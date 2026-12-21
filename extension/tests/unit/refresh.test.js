@@ -56,16 +56,47 @@ describe('Refresh - triggerScan backfill window override', () => {
   });
 
   it('does not mark backfill complete when the cycle was capped', async () => {
-    let setCompleteCalled = false;
+    let setCompleteCalledWith = 'not called';
     const refresh = loadModuleFunctions('modules/sync/refresh.js', {
       getBackfillComplete: async () => false,
-      setBackfillComplete: async () => { setCompleteCalled = true; },
+      setBackfillComplete: async (value) => { setCompleteCalledWith = value; },
       scanPurchases: async () => ({ success: true, stats: { capped: true } }),
     });
 
     await refresh.triggerScan(3, 'periodic');
 
-    assert(!setCompleteCalled, 'Does not flip backfillComplete while still capped');
+    assertEqual(setCompleteCalledWith, false,
+      'Re-arms backfillComplete to false while still capped (idempotent here since it was already false)');
+  });
+
+  it('re-arms a stale backfillComplete=true flag when a later scan comes back capped', async () => {
+    // Regression test: a scan can complete uncapped (flipping the flag true)
+    // before the backlog later grows past the per-cycle cap again (e.g. the
+    // Gemini-outage scenario — scans completed "uncapped" by volume while
+    // silently producing zero real orders). A subsequent capped result must
+    // re-arm the flag so backfill chaining resumes, not stay silently stuck.
+    let setCompleteCalledWith = 'not called';
+    let alarmStarted = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      setBackfillComplete: async (value) => { setCompleteCalledWith = value; },
+      scanPurchases: async () => ({ success: true, stats: { capped: true } }),
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: () => { alarmStarted = true; },
+          clear: () => {},
+          get: async () => null,
+        },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.triggerScan(30, 'manual');
+
+    assertEqual(setCompleteCalledWith, false, 'Resets the stale true flag back to false');
+    assert(alarmStarted, 'Starts the backfill alarm so chaining resumes');
   });
 });
 
