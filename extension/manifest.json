@@ -10,7 +10,6 @@
   "permissions": [
     "identity",
     "storage",
-    "unlimitedStorage",
     "tabs",
     "scripting",
     "notifications",
