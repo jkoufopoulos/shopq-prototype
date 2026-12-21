@@ -61,6 +61,11 @@ def compare(baseline: dict, candidate: dict) -> dict:
         failure_breakdown_deltas: dict[eval_name, int] (candidate count - baseline count)
         regressions: list of case_ids that passed on baseline and fail on candidate
         regressed: bool — True if `regressions` is non-empty
+        scope_mismatch: bool — True if the baseline and candidate don't cover the same
+            set of case IDs (e.g. different --tag filters), meaning the pass-rate deltas
+            above compare different populations and are not meaningful
+        baseline_case_ids: sorted list of case IDs present in the baseline
+        candidate_case_ids: sorted list of case IDs present in the candidate
     """
     baseline_cases = _cases_by_id(baseline)
     candidate_cases = _cases_by_id(candidate)
@@ -111,19 +116,53 @@ def compare(baseline: dict, candidate: dict) -> dict:
         if cand_case is None or not cand_case["passed"]:
             regressions.append(case_id)
 
+    baseline_case_ids = sorted(baseline_cases)
+    candidate_case_ids = sorted(candidate_cases)
+
     return {
         "overall_pass_rate_delta": round(overall_delta, 1),
         "per_tag_deltas": per_tag_deltas,
         "failure_breakdown_deltas": failure_breakdown_deltas,
         "regressions": sorted(regressions),
         "regressed": len(regressions) > 0,
+        "scope_mismatch": baseline_case_ids != candidate_case_ids,
+        "baseline_case_ids": baseline_case_ids,
+        "candidate_case_ids": candidate_case_ids,
     }
 
 
-def print_comparison(comparison: dict) -> None:
+def print_comparison(
+    comparison: dict,
+    *,
+    baseline_tag: str | None = None,
+    candidate_tag: str | None = None,
+) -> None:
     print("\n" + "=" * 60)
     print("  Baseline Comparison")
     print("=" * 60)
+
+    if comparison.get("scope_mismatch"):
+        n_base = len(comparison.get("baseline_case_ids", []))
+        n_cand = len(comparison.get("candidate_case_ids", []))
+        print("\n  " + "!" * 56)
+        print("  WARNING: baseline and candidate cover DIFFERENT cases")
+        print("  " + "!" * 56)
+        print(f"    baseline tag:   {baseline_tag!r} ({n_base} case(s))")
+        print(f"    candidate tag:  {candidate_tag!r} ({n_cand} case(s))")
+        print(
+            "    The baseline was generated with a different --tag/case filter "
+            "than this run."
+        )
+        print(
+            "    The overall/per-tag pass-rate deltas below compare DIFFERENT "
+            "populations and are NOT meaningful."
+        )
+        print(
+            "    (Regression detection below is still correct: it only looks at "
+            "case IDs present in both runs.)"
+        )
+        print("  " + "!" * 56)
+
     print(f"\n  Overall pass-rate delta: {comparison['overall_pass_rate_delta']:+.1f} pts")
 
     print("\n  Per-tag pass rate (baseline -> candidate):")
@@ -152,6 +191,32 @@ def print_comparison(comparison: dict) -> None:
     print()
 
 
+def should_bootstrap(baseline_exists: bool, write_baseline_flag: bool) -> bool:
+    """
+    Decide whether this run should bootstrap a fresh baseline instead of comparing.
+
+    True when there's no baseline on disk yet AND the caller passed --write-baseline
+    (nothing to compare against, so just write one). False when a baseline already
+    exists (normal compare path). Raises when there's no baseline and the caller
+    didn't ask to create one — main() turns that into the hard-error exit.
+    """
+    if baseline_exists:
+        return False
+    if write_baseline_flag:
+        return True
+    raise RuntimeError("no baseline and --write-baseline not passed")
+
+
+def _with_baseline_meta(report: dict, tag: str | None, cases: list[dict]) -> dict:
+    """Attach scope metadata (tag filter + case IDs) to a report before writing it as baseline."""
+    report = dict(report)
+    report["_baseline_meta"] = {
+        "tag": tag,
+        "case_ids": sorted(c["id"] for c in cases),
+    }
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Compare a fresh eval run against the checked-in baseline"
@@ -168,14 +233,17 @@ def main():
     )
     args = parser.parse_args()
 
-    if not BASELINE_PATH.exists() and not args.write_baseline:
+    baseline_exists = BASELINE_PATH.exists()
+    try:
+        will_bootstrap = should_bootstrap(baseline_exists, args.write_baseline)
+    except RuntimeError:
         print(
             f"ERROR: no baseline at {BASELINE_PATH}. Run once with --write-baseline "
             "against a known-good config before comparing."
         )
         sys.exit(1)
 
-    baseline = json.loads(BASELINE_PATH.read_text()) if BASELINE_PATH.exists() else None
+    baseline = json.loads(BASELINE_PATH.read_text()) if baseline_exists else None
 
     cases = load_cases(args.tag)
     print(f"Loaded {len(cases)} cases" + (f" (tag: {args.tag})" if args.tag else ""))
@@ -215,17 +283,23 @@ def main():
 
     candidate = generate_report(case_results, args.url, elapsed)
 
-    if baseline is None:
+    if will_bootstrap:
         # Bootstrapping the very first baseline — nothing to compare against yet.
-        BASELINE_PATH.write_text(json.dumps(candidate, indent=2))
+        bootstrapped = _with_baseline_meta(candidate, args.tag, cases)
+        BASELINE_PATH.write_text(json.dumps(bootstrapped, indent=2))
         print(f"No existing baseline — wrote the first one to {BASELINE_PATH}")
         sys.exit(0)
 
     comparison = compare(baseline, candidate)
-    print_comparison(comparison)
+    print_comparison(
+        comparison,
+        baseline_tag=(baseline.get("_baseline_meta") or {}).get("tag"),
+        candidate_tag=args.tag,
+    )
 
     if args.write_baseline:
-        BASELINE_PATH.write_text(json.dumps(candidate, indent=2))
+        updated = _with_baseline_meta(candidate, args.tag, cases)
+        BASELINE_PATH.write_text(json.dumps(updated, indent=2))
         print(f"Wrote new baseline to {BASELINE_PATH}")
 
     sys.exit(1 if comparison["regressed"] else 0)

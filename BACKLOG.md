@@ -58,6 +58,22 @@ they're discovered during development.
     baseline/diff comparison proposed in the connector/prompt spec above)
     on any change touching prompts, model config, or the LLM connector.
 
+- **[ ] `tests/eval/baseline.json` only covers the `amazon`-tagged subset
+  (29 of 120 synthetic cases)** — it was generated with `--tag amazon`,
+  not a full run. Why: a full 120-case `--batch` run exceeds
+  `run_evals.py`'s hardcoded 120s client-side `httpx` timeout under real
+  Gemini API latency (confirmed during this branch's Final Verification).
+  `compare_baseline.py` now records the `--tag`/case-ID scope a baseline
+  was generated with (`_baseline_meta`) and warns loudly when a compare
+  run's population doesn't match it, so this gap is at least visible —
+  but the gate still only protects the amazon subset. Follow-up: either
+  raise `run_evals.py`'s client timeout (currently `timeout=120.0` on the
+  batch POST, `tests/eval/run_evals.py` — check the current line number,
+  don't just trust this one) for baseline-generation runs specifically,
+  or split the full run into tag-scoped batches and merge the resulting
+  case sets into one baseline, then regenerate `baseline.json` against
+  the full 120.
+
 - **[ ] Multi-email order-lifecycle test coverage is thin** — the
   2026-12-20 deadline-reanchor bug (fixed in `store.js`) lived in
   client-side entity-resolution/merge logic that only manifests when the

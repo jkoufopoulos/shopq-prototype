@@ -11,6 +11,40 @@
     "expected_confidence": 2,
     "expected_extraction": 2
   },
+  "_baseline_meta": {
+    "tag": "amazon",
+    "case_ids": [
+      "syn-amaz-boiler-043",
+      "syn-amaz-explicit-017",
+      "syn-amaz-news-021",
+      "syn-amaz-review-024",
+      "syn-amz-3p-091",
+      "syn-amz-deliv-003",
+      "syn-amz-multi-004",
+      "syn-amz-nonum-005",
+      "syn-amz-order-001",
+      "syn-amz-preorder-062",
+      "syn-amz-ship-002",
+      "syn-edge-addrchg-089",
+      "syn-edge-amzdelay-067",
+      "syn-edge-amzretrem-070",
+      "syn-edge-amzsec-064",
+      "syn-edge-amzsupp-073",
+      "syn-edge-amzwish-071",
+      "syn-edge-aws-107",
+      "syn-edge-cancel-036",
+      "syn-edge-fresh-039",
+      "syn-edge-giftcard-027",
+      "syn-edge-kindle-086",
+      "syn-edge-mktg-order-040",
+      "syn-edge-pricedrop-041",
+      "syn-edge-primevid-090",
+      "syn-edge-pwreset-026",
+      "syn-edge-refund-037",
+      "syn-edge-retappr-088",
+      "syn-edge-wfm-074"
+    ]
+  },
   "cases": [
     {
       "case_id": "syn-amz-order-001",
