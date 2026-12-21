@@ -20,13 +20,17 @@ def expected_extraction(result: dict, case: dict) -> dict:
 
     if should_extract and not did_extract:
         reason = result.get("rejection_reason", "unknown")
-        return _result("expected_extraction", False,
-                        f"expected extraction but was rejected: {reason}")
+        return _result(
+            "expected_extraction", False, f"expected extraction but was rejected: {reason}"
+        )
 
     if not should_extract and did_extract:
         card = result.get("card") or {}
-        return _result("expected_extraction", False,
-                        f"expected rejection but extracted: merchant={card.get('merchant', '?')}")
+        return _result(
+            "expected_extraction",
+            False,
+            f"expected rejection but extracted: merchant={card.get('merchant', '?')}",
+        )
 
     action = "extracted" if did_extract else "rejected"
     return _result("expected_extraction", True, f"correctly {action}")
@@ -39,7 +43,11 @@ def expected_merchant(result: dict, case: dict) -> dict:
         return _result("expected_merchant", True, "skipped — expected rejection")
 
     if not result.get("success"):
-        return _result("expected_merchant", True, "skipped — extraction failed (covered by expected_extraction)")
+        return _result(
+            "expected_merchant",
+            True,
+            "skipped — extraction failed (covered by expected_extraction)",
+        )
 
     card = result.get("card") or {}
     actual_domain = (card.get("merchant_domain") or "").lower()
@@ -52,12 +60,18 @@ def expected_merchant(result: dict, case: dict) -> dict:
         return _result("expected_merchant", True, f"domain='{actual_domain}'")
 
     # Allow subdomain matches (e.g., "email.nike.com" matching "nike.com")
-    if actual_domain.endswith("." + expected_domain) or expected_domain.endswith("." + actual_domain):
-        return _result("expected_merchant", True,
-                        f"domain subdomain match: actual='{actual_domain}' expected='{expected_domain}'")
+    if actual_domain.endswith("." + expected_domain) or expected_domain.endswith(
+        "." + actual_domain
+    ):
+        return _result(
+            "expected_merchant",
+            True,
+            f"domain subdomain match: actual='{actual_domain}' expected='{expected_domain}'",
+        )
 
-    return _result("expected_merchant", False,
-                    f"expected domain '{expected_domain}', got '{actual_domain}'")
+    return _result(
+        "expected_merchant", False, f"expected domain '{expected_domain}', got '{actual_domain}'"
+    )
 
 
 def expected_order_number(result: dict, case: dict) -> dict:
@@ -80,8 +94,9 @@ def expected_order_number(result: dict, case: dict) -> dict:
         return _result("expected_order_number", False, "expected an order number but got none")
 
     if not actual:
-        return _result("expected_order_number", False,
-                        f"expected order_number '{expected_num}' but got none")
+        return _result(
+            "expected_order_number", False, f"expected order_number '{expected_num}' but got none"
+        )
 
     # Normalize for comparison (strip whitespace)
     if actual.strip() == expected_num.strip():
@@ -89,11 +104,15 @@ def expected_order_number(result: dict, case: dict) -> dict:
 
     # Check if expected is contained in actual (sometimes extra context is included)
     if expected_num.strip() in actual.strip():
-        return _result("expected_order_number", True,
-                        f"order_number contains expected: actual='{actual}' expected='{expected_num}'")
+        return _result(
+            "expected_order_number",
+            True,
+            f"order_number contains expected: actual='{actual}' expected='{expected_num}'",
+        )
 
-    return _result("expected_order_number", False,
-                    f"expected order_number '{expected_num}', got '{actual}'")
+    return _result(
+        "expected_order_number", False, f"expected order_number '{expected_num}', got '{actual}'"
+    )
 
 
 def expected_confidence(result: dict, case: dict) -> dict:
@@ -115,8 +134,9 @@ def expected_confidence(result: dict, case: dict) -> dict:
     if actual_conf == expected_conf.lower():
         return _result("expected_confidence", True, f"confidence='{actual_conf}'")
 
-    return _result("expected_confidence", False,
-                    f"expected confidence '{expected_conf}', got '{actual_conf}'")
+    return _result(
+        "expected_confidence", False, f"expected confidence '{expected_conf}', got '{actual_conf}'"
+    )
 
 
 def expected_rejection_stage(result: dict, case: dict) -> dict:
@@ -126,18 +146,21 @@ def expected_rejection_stage(result: dict, case: dict) -> dict:
         return _result("expected_rejection_stage", True, "skipped — expected extraction")
 
     if result.get("success"):
-        return _result("expected_rejection_stage", True,
-                        "skipped — extraction succeeded (covered by expected_extraction)")
+        return _result(
+            "expected_rejection_stage",
+            True,
+            "skipped — extraction succeeded (covered by expected_extraction)",
+        )
 
     stage = result.get("stage_reached", "unknown")
     reason = result.get("rejection_reason", "")
 
     # For non-purchase emails, rejection at filter or classifier is correct
     tags = case.get("tags", [])
-    if "should_reject" in tags:
-        if stage in ("filter", "classifier", "extractor"):
-            return _result("expected_rejection_stage", True,
-                            f"correctly rejected at stage='{stage}': {reason}")
+    if "should_reject" in tags and stage in ("filter", "classifier", "extractor"):
+        return _result(
+            "expected_rejection_stage", True, f"correctly rejected at stage='{stage}': {reason}"
+        )
 
     return _result("expected_rejection_stage", True, f"rejected at stage='{stage}'")
 
@@ -155,17 +178,22 @@ def must_not_contain(result: dict, case: dict) -> dict:
 
     card = result.get("card") or {}
     # Concatenate all text fields for checking
-    text_fields = " ".join(str(v) for v in [
-        card.get("merchant", ""),
-        card.get("item_summary", ""),
-        card.get("evidence_snippet", ""),
-        card.get("order_number", ""),
-    ] if v)
+    text_fields = " ".join(
+        str(v)
+        for v in [
+            card.get("merchant", ""),
+            card.get("item_summary", ""),
+            card.get("evidence_snippet", ""),
+            card.get("order_number", ""),
+        ]
+        if v
+    )
 
     for forbidden in must_not:
         if forbidden.lower() in text_fields.lower():
-            return _result("must_not_contain", False,
-                            f"found forbidden string '{forbidden}' in card fields")
+            return _result(
+                "must_not_contain", False, f"found forbidden string '{forbidden}' in card fields"
+            )
 
     return _result("must_not_contain", True, f"checked {len(must_not)} constraints")
 

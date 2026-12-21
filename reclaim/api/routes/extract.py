@@ -35,12 +35,12 @@ async def _check_llm_rate_limit(
 ) -> AuthenticatedUser:
     """Dependency that enforces per-user rate limiting on LLM endpoints."""
     now = time.time()
-    uid = user.user_id
+    uid = user.id
     bucket = [ts for ts in _llm_user_buckets.get(uid, []) if now - ts < 60]
     if len(bucket) >= _LLM_RATE_LIMIT_PER_MIN:
         raise HTTPException(
             status_code=429,
-            detail=f"LLM rate limit exceeded. Maximum {_LLM_RATE_LIMIT_PER_MIN} requests per minute.",
+            detail=f"LLM rate limit exceeded. Maximum {_LLM_RATE_LIMIT_PER_MIN} req/min.",
         )
     bucket.append(now)
     _llm_user_buckets[uid] = bucket
@@ -171,9 +171,7 @@ async def extract_emails(
 
         extractor = ReturnableReceiptExtractor()
         loop = asyncio.get_running_loop()
-        results = await loop.run_in_executor(
-            None, extractor.process_email_batch, user_id, emails
-        )
+        results = await loop.run_in_executor(None, extractor.process_email_batch, user_id, emails)
 
         # Build response
         stats = ExtractStats(

@@ -33,7 +33,7 @@ import re
 import secrets
 import threading
 from datetime import UTC, date, datetime, timedelta
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Any
 
 # Configure base logger
@@ -44,7 +44,7 @@ _EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\
 _PHONE_PATTERN = re.compile(r"\b\d{3}[-.]?\d{3}[-.]?\d{4}\b")
 
 
-class EventType(str, Enum):
+class EventType(StrEnum):
     """Event taxonomy covering 5 critical handoffs"""
 
     # 1. LLM Classification

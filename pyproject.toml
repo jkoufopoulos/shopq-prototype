@@ -14,6 +14,8 @@ ignore = ["E712"]
 "reclaim/context_digest.py" = ["E501"]
 "reclaim/card_renderer.py" = ["E501"]
 "reclaim/digest_formatter.py" = ["E501"]
+"reclaim/returns/field_extractor.py" = ["E501"]
+"reclaim/returns/returnability_classifier.py" = ["E501"]
 "tests/**" = ["E501"]
 "archive/old_digest_systems/**" = ["E501"]
 "scripts/**" = ["E402"]
@@ -39,11 +41,19 @@ exclude = """(?x)(
     ^notebooks/|
     ^examples/|
     ^archive/|
-    ^code-graph/
+    ^code-graph/|
+    ^reclaim/storage/user_credentials_repository\\.py$|
+    ^reclaim/gmail/oauth\\.py$|
+    ^reclaim/gmail/authenticated_client\\.py$
 )$"""
+# The three reclaim/storage|gmail excludes above are orphaned dead code from the
+# pre-stateless architecture (depend on BaseRepository, a stub whose __init__
+# unconditionally raises NotImplementedError) and are not imported by anything
+# reachable from reclaim/api/app.py. See BACKLOG.md; recommended for deletion
+# rather than type-checked.
 
 [[tool.mypy.overrides]]
-module = ["requests.*", "dateutil.*", "pandas.*"]
+module = ["requests.*", "dateutil.*", "pandas.*", "yaml.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

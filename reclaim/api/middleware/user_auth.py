@@ -97,7 +97,9 @@ async def verify_google_token(token: str) -> AuthenticatedUser:
 
         # SEC-005: Verify the token was issued for our app (MANDATORY in production)
         expected_client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
-        is_production = os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development")) == "production"
+        is_production = (
+            os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development")) == "production"
+        )
 
         if not expected_client_id and is_production:
             logger.error("GOOGLE_OAUTH_CLIENT_ID not configured in production!")
@@ -199,7 +201,10 @@ async def get_current_user(request: Request) -> AuthenticatedUser:
     authorization = request.headers.get("Authorization")
 
     # Development bypass: return default user when no auth header
-    if not authorization and os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development")) == "development":
+    if (
+        not authorization
+        and os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development")) == "development"
+    ):
         return AuthenticatedUser(id="default", email="dev@localhost")
 
     token = _extract_bearer_token(authorization)
