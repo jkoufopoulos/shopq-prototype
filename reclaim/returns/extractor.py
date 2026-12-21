@@ -20,7 +20,11 @@ from typing import Any
 
 import yaml
 
-from reclaim.config import LLM_MAX_WORKERS, PIPELINE_MIN_BODY_CHARS
+from reclaim.config import (
+    LLM_MAX_WORKERS,
+    PIPELINE_DEFAULT_RETURN_DAYS,
+    PIPELINE_MIN_BODY_CHARS,
+)
 from reclaim.infrastructure.llm_budget import check_budget, record_llm_call
 from reclaim.observability.logging import get_logger
 from reclaim.observability.telemetry import counter, log_event
@@ -196,7 +200,7 @@ class ReturnableReceiptExtractor:
         self.merchant_rules = self._load_merchant_rules(merchant_rules_path)
 
         # Initialize pipeline stages
-        self.domain_filter = MerchantDomainFilter(merchant_rules_path)
+        self.domain_filter = MerchantDomainFilter(merchant_rules=self.merchant_rules)
         self.returnability_classifier = ReturnabilityClassifier()
         self.field_extractor = ReturnFieldExtractor(self.merchant_rules)
 
@@ -836,7 +840,7 @@ class ReturnableReceiptExtractor:
                 domain = (card.merchant_domain or "").lower()
                 rule = merchants.get(domain) or merchants.get("_default")
                 if rule:
-                    days = rule.get("days", 30)
+                    days = rule.get("days", PIPELINE_DEFAULT_RETURN_DAYS)
                     card.return_by_date = card.delivery_date + timedelta(days=days)
                     card.confidence = ReturnConfidence.ESTIMATED
                     logger.info(
