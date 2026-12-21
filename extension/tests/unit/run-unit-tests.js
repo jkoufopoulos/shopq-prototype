@@ -187,8 +187,8 @@ function initSharedContext() {
     fetch: async () => ({ ok: false }),
     chrome: {
       storage: {
-        local: { get: async () => ({}), set: async () => {} },
         // crypto.js's getEncryptionKey() persists key material here.
+        local: { get: async () => ({}), set: async () => {} },
         session: { get: async () => ({}), set: async () => {} },
       },
       alarms: { create: () => {}, clear: () => {}, get: async () => null },
@@ -316,7 +316,7 @@ function loadModuleFunctions(modulePath, overrides = {}) {
   const context = { ...initSharedContext(), ...overrides };
 
   // Load crypto.js fresh against the merged context (not baked into the memoized
-  // shared context) — it depends on chrome.storage.session, which varies per-test
+  // shared context) — it depends on chrome.storage.local, which varies per-test
   // via `overrides`. Binding it once at shared-context-init time would freeze its
   // `chrome` reference to the default no-op stub regardless of per-test overrides.
   const cryptoPath = path.resolve(__dirname, '../../modules/storage/crypto.js');
