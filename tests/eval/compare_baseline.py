@@ -128,16 +128,22 @@ def print_comparison(comparison: dict) -> None:
 
     print("\n  Per-tag pass rate (baseline -> candidate):")
     for tag, rates in comparison["per_tag_deltas"].items():
-        print(f"    {tag}: {rates['baseline']:.1f}% -> {rates['candidate']:.1f}% ({rates['delta']:+.1f} pts)")
+        print(
+            f"    {tag}: {rates['baseline']:.1f}% -> {rates['candidate']:.1f}% ({rates['delta']:+.1f} pts)"
+        )
 
-    nonzero_failure_deltas = {k: v for k, v in comparison["failure_breakdown_deltas"].items() if v != 0}
+    nonzero_failure_deltas = {
+        k: v for k, v in comparison["failure_breakdown_deltas"].items() if v != 0
+    }
     if nonzero_failure_deltas:
         print("\n  Failure-count deltas by eval name:")
         for name, delta in nonzero_failure_deltas.items():
             print(f"    {name}: {delta:+d}")
 
     if comparison["regressed"]:
-        print(f"\n  REGRESSED — {len(comparison['regressions'])} case(s) that passed on baseline now fail:")
+        print(
+            f"\n  REGRESSED — {len(comparison['regressions'])} case(s) that passed on baseline now fail:"
+        )
         for case_id in comparison["regressions"]:
             print(f"    - {case_id}")
     else:
@@ -147,14 +153,17 @@ def print_comparison(comparison: dict) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare a fresh eval run against the checked-in baseline")
+    parser = argparse.ArgumentParser(
+        description="Compare a fresh eval run against the checked-in baseline"
+    )
     parser.add_argument("--url", default=DEFAULT_URL, help="Base URL of the API")
     parser.add_argument("--tag", help="Filter cases by tag")
     parser.add_argument("--judges", action="store_true", help="Include LLM judge evals")
     parser.add_argument("--batch", action="store_true", help="Send all emails as a single batch")
     parser.add_argument("--token", help="Google OAuth token for authenticated endpoints")
     parser.add_argument(
-        "--write-baseline", action="store_true",
+        "--write-baseline",
+        action="store_true",
         help="After running, write the candidate report as the new baseline.json (only do this after reviewing a passing comparison)",
     )
     args = parser.parse_args()
@@ -182,11 +191,25 @@ def main():
     if args.batch:
         results_by_id = send_batch(client, args.url, cases)
         case_results = [
-            evaluate_case(results_by_id.get(c["id"], {"success": False, "rejection_reason": "missing_from_batch", "stage_reached": "none"}), c, include_judges=args.judges)
+            evaluate_case(
+                results_by_id.get(
+                    c["id"],
+                    {
+                        "success": False,
+                        "rejection_reason": "missing_from_batch",
+                        "stage_reached": "none",
+                    },
+                ),
+                c,
+                include_judges=args.judges,
+            )
             for c in cases
         ]
     else:
-        case_results = [evaluate_case(send_single(client, args.url, c), c, include_judges=args.judges) for c in cases]
+        case_results = [
+            evaluate_case(send_single(client, args.url, c), c, include_judges=args.judges)
+            for c in cases
+        ]
     elapsed = time.monotonic() - start
     client.close()
 

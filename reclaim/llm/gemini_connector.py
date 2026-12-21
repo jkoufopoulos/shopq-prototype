@@ -95,7 +95,9 @@ class GeminiConnector:
 
             logger.info(
                 "Initialized Gemini model (Vertex AI): project=%s, location=%s, model=%s",
-                project, location, GEMINI_MODEL,
+                project,
+                location,
+                GEMINI_MODEL,
             )
             return model
 

@@ -72,7 +72,7 @@ def call_llm(
                 temperature=GEMINI_TEMPERATURE,
                 max_output_tokens=GEMINI_MAX_TOKENS,
             )
-    except LLMTimeoutError as e:
+    except LLMTimeoutError:
         counter(f"returns.{counter_prefix}.timeout")
         logger.warning("LLM call timed out after %ds", LLM_TIMEOUT_SECONDS)
         raise

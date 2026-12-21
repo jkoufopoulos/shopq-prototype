@@ -8,13 +8,13 @@ business logic (classifier.py, field_extractor.py) that sends them.
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 _PROMPTS_DIR = Path(__file__).parent
 
 
-@lru_cache(maxsize=None)
+@cache
 def load_prompt(category: str, name: str) -> str:
     """
     Load a prompt's text content.

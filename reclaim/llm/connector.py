@@ -11,7 +11,7 @@ provider later — doesn't touch anything except this module and one new
 from __future__ import annotations
 
 import os
-from functools import lru_cache
+from functools import cache
 from typing import Protocol
 
 
@@ -68,7 +68,7 @@ _CONNECTOR_BUILDERS = {
 }
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_connector() -> LLMConnector:
     """
     Get the configured LLM connector (singleton per provider).
@@ -87,8 +87,7 @@ def get_connector() -> LLMConnector:
         builder = _CONNECTOR_BUILDERS[provider]
     except KeyError:
         raise KeyError(
-            f"Unknown LLM_PROVIDER '{provider}'. Valid options: "
-            f"{sorted(_CONNECTOR_BUILDERS)}"
+            f"Unknown LLM_PROVIDER '{provider}'. Valid options: {sorted(_CONNECTOR_BUILDERS)}"
         ) from None
     return builder()
 

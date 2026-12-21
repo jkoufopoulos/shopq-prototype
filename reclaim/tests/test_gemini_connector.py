@@ -36,50 +36,87 @@ class TestExceptionTranslation:
 
         connector = GeminiConnector()
         monkeypatch.setattr(
-            connector, "_get_model", lambda system_instruction: _fake_model_raising(DeadlineExceeded("too slow"))
+            connector,
+            "_get_model",
+            lambda _system_instruction: _fake_model_raising(DeadlineExceeded("too slow")),
         )
         with pytest.raises(LLMTimeoutError):
-            connector.generate("prompt", system_instruction=None, response_schema=None,
-                                temperature=0.1, max_output_tokens=1024)
+            connector.generate(
+                "prompt",
+                system_instruction=None,
+                response_schema=None,
+                temperature=0.1,
+                max_output_tokens=1024,
+            )
 
     def test_service_unavailable_becomes_unavailable(self, monkeypatch):
         from google.api_core.exceptions import ServiceUnavailable
 
         connector = GeminiConnector()
         monkeypatch.setattr(
-            connector, "_get_model", lambda system_instruction: _fake_model_raising(ServiceUnavailable("down"))
+            connector,
+            "_get_model",
+            lambda _system_instruction: _fake_model_raising(ServiceUnavailable("down")),
         )
         with pytest.raises(LLMUnavailableError):
-            connector.generate("prompt", system_instruction=None, response_schema=None,
-                                temperature=0.1, max_output_tokens=1024)
+            connector.generate(
+                "prompt",
+                system_instruction=None,
+                response_schema=None,
+                temperature=0.1,
+                max_output_tokens=1024,
+            )
 
     def test_resource_exhausted_becomes_rate_limited(self, monkeypatch):
         from google.api_core.exceptions import ResourceExhausted
 
         connector = GeminiConnector()
         monkeypatch.setattr(
-            connector, "_get_model", lambda system_instruction: _fake_model_raising(ResourceExhausted("429"))
+            connector,
+            "_get_model",
+            lambda _system_instruction: _fake_model_raising(ResourceExhausted("429")),
         )
         with pytest.raises(LLMRateLimitedError):
-            connector.generate("prompt", system_instruction=None, response_schema=None,
-                                temperature=0.1, max_output_tokens=1024)
+            connector.generate(
+                "prompt",
+                system_instruction=None,
+                response_schema=None,
+                temperature=0.1,
+                max_output_tokens=1024,
+            )
 
     def test_internal_server_error_becomes_connection_error(self, monkeypatch):
         from google.api_core.exceptions import InternalServerError
 
         connector = GeminiConnector()
         monkeypatch.setattr(
-            connector, "_get_model", lambda system_instruction: _fake_model_raising(InternalServerError("500"))
+            connector,
+            "_get_model",
+            lambda _system_instruction: _fake_model_raising(InternalServerError("500")),
         )
         with pytest.raises(LLMConnectionError):
-            connector.generate("prompt", system_instruction=None, response_schema=None,
-                                temperature=0.1, max_output_tokens=1024)
+            connector.generate(
+                "prompt",
+                system_instruction=None,
+                response_schema=None,
+                temperature=0.1,
+                max_output_tokens=1024,
+            )
 
     def test_successful_call_returns_response_text(self, monkeypatch):
         connector = GeminiConnector()
-        monkeypatch.setattr(connector, "_get_model", lambda system_instruction: _fake_model('{"ok": true}'))
-        result = connector.generate("prompt", system_instruction=None, response_schema=None,
-                                     temperature=0.1, max_output_tokens=1024)
+        monkeypatch.setattr(
+            connector,
+            "_get_model",
+            lambda _system_instruction: _fake_model('{"ok": true}'),
+        )
+        result = connector.generate(
+            "prompt",
+            system_instruction=None,
+            response_schema=None,
+            temperature=0.1,
+            max_output_tokens=1024,
+        )
         assert result == '{"ok": true}'
 
 
@@ -97,11 +134,12 @@ class TestBackendFallback:
 
         import vertexai
 
-        monkeypatch.setattr(vertexai, "init", lambda **kwargs: None)
+        monkeypatch.setattr(vertexai, "init", lambda **_kwargs: None)
 
         fake_vertex_model = MagicMock()
         monkeypatch.setattr(
-            "vertexai.generative_models.GenerativeModel", lambda *a, **k: fake_vertex_model
+            "vertexai.generative_models.GenerativeModel",
+            lambda *_a, **_k: fake_vertex_model,
         )
 
         connector = GeminiConnector()
@@ -122,8 +160,8 @@ class TestBackendFallback:
         import google.generativeai as genai
 
         fake_genai_model = MagicMock()
-        monkeypatch.setattr(genai, "configure", lambda **kwargs: None)
-        monkeypatch.setattr(genai, "GenerativeModel", lambda *a, **k: fake_genai_model)
+        monkeypatch.setattr(genai, "configure", lambda **_kwargs: None)
+        monkeypatch.setattr(genai, "GenerativeModel", lambda *_a, **_k: fake_genai_model)
 
         connector = GeminiConnector()
         model = connector._get_model(system_instruction=None)
@@ -160,7 +198,7 @@ class TestConcurrentModelInit:
         connector = GeminiConnector()
         init_call_count = {"n": 0}
 
-        def slow_init(system_instruction):
+        def slow_init(_system_instruction):
             # Simulate real initialization taking long enough for two
             # threads to race on the check-then-set without the lock.
             time.sleep(0.05)

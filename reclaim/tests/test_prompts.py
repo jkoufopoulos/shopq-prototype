@@ -22,7 +22,9 @@ def fixture_prompt():
 
 
 def test_load_prompt_reads_file_content(fixture_prompt):
+    # fixture_prompt ensures the test file exists via its side effect (cleanup teardown)
     assert load_prompt("_test_fixture", "sample") == "original content"
+    assert fixture_prompt.read_text() == "original content"
 
 
 def test_load_prompt_missing_file_raises():

@@ -24,7 +24,7 @@ def test_compute_prompt_version_is_short_hex():
 
 
 def test_compute_prompt_version_distinguishes_argument_boundaries():
-    """"ab" + "c" must hash differently from "a" + "bc" — a naive
+    """ "ab" + "c" must hash differently from "a" + "bc" — a naive
     concatenation (template_a + template_b) would collide here."""
     v1 = compute_prompt_version("ab", "c")
     v2 = compute_prompt_version("a", "bc")
