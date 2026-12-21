@@ -68,3 +68,197 @@ describe('Refresh - triggerScan backfill window override', () => {
     assert(!setCompleteCalled, 'Does not flip backfillComplete while still capped');
   });
 });
+
+describe('Refresh - backfill alarm', () => {
+  it('onBackfillAlarm() stops the alarm without scanning when backfill is already complete', async () => {
+    let alarmCleared = null;
+    let scanPurchasesCalled = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      setBackfillComplete: async () => {},
+      scanPurchases: async () => { scanPurchasesCalled = true; return { success: true, stats: { capped: false } }; },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: (name) => { alarmCleared = name; }, get: async () => null },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    const result = await refresh.onBackfillAlarm();
+
+    assertEqual(result, null, 'Returns null without scanning');
+    assert(!scanPurchasesCalled, 'Does not trigger a scan once backfill is complete');
+    assertEqual(alarmCleared, 'returnwatch_backfill_scan', 'Stops the backfill alarm');
+  });
+
+  it('onBackfillAlarm() triggers a backfill-windowed scan when backfill is incomplete', async () => {
+    let scanPurchasesCalledWith = null;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => false,
+      setBackfillComplete: async () => {},
+      scanPurchases: async (opts) => { scanPurchasesCalledWith = opts; return { success: true, stats: { capped: true } }; },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => {}, get: async () => null },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.onBackfillAlarm();
+
+    assertEqual(scanPurchasesCalledWith.window_days, 60, 'Scans the full 60-day backfill window');
+    assertEqual(scanPurchasesCalledWith.incremental, true, 'Still incremental, same as every other trigger');
+  });
+
+  it('handleAlarm() dispatches the backfill alarm to onBackfillAlarm()', async () => {
+    let scanPurchasesCalled = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => false,
+      setBackfillComplete: async () => {},
+      scanPurchases: async () => { scanPurchasesCalled = true; return { success: true, stats: { capped: false } }; },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => {}, get: async () => null },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    refresh.handleAlarm({ name: 'returnwatch_backfill_scan' });
+    // handleAlarm() doesn't await onBackfillAlarm() — flush its promise chain.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    assert(scanPurchasesCalled, 'Routes the backfill alarm to onBackfillAlarm(), which triggers a scan');
+  });
+
+  it('triggerScan() starts the backfill alarm when a cycle comes back still capped', async () => {
+    let alarmCreatedWith = null;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => false,
+      setBackfillComplete: async () => {},
+      scanPurchases: async () => ({ success: true, stats: { capped: true } }),
+      // The real config.js (post-Step-3) already has BACKFILL_ALARM_INTERVAL_MS;
+      // REFRESH_CONFIG reads it at module-load time, so this must be the real
+      // module, not the harness's hand-maintained CONFIG stub (which lacks it).
+      CONFIG: require('../../modules/shared/config.js'),
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: (name, opts) => { alarmCreatedWith = { name, opts }; },
+          clear: () => {},
+          get: async () => null,
+        },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.triggerScan(3, 'periodic');
+
+    assert(alarmCreatedWith, 'Starts the backfill alarm');
+    assertEqual(alarmCreatedWith.name, 'returnwatch_backfill_scan', 'Uses the backfill alarm name');
+    assertEqual(alarmCreatedWith.opts.periodInMinutes, 1, 'Fires every 1 minute (60000ms / 60000)');
+  });
+
+  it('triggerScan() stops the backfill alarm once a full-window cycle finishes uncapped', async () => {
+    let alarmCleared = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => false,
+      setBackfillComplete: async () => {},
+      scanPurchases: async () => ({ success: true, stats: { capped: false } }),
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => { alarmCleared = true; }, get: async () => null },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.triggerScan(60, 'gmail_load');
+
+    assert(alarmCleared, 'Stops the backfill alarm once backfill is genuinely complete');
+  });
+
+  it('triggerScan() does not touch the backfill alarm once backfill was already complete', async () => {
+    let alarmTouched = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      setBackfillComplete: async () => {},
+      scanPurchases: async () => ({ success: true, stats: { capped: false } }),
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: () => { alarmTouched = true; },
+          clear: () => { alarmTouched = true; },
+          get: async () => null,
+        },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.triggerScan(3, 'periodic');
+
+    assert(!alarmTouched, 'Routine post-backfill scans do not start or stop the backfill alarm');
+  });
+
+  it('initializeRefreshSystem() resumes the backfill alarm on startup when backfill is incomplete', async () => {
+    const alarmCreates = [];
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => false,
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: (name, opts) => { alarmCreates.push({ name, opts }); },
+          clear: () => {},
+          get: async () => null,
+          onAlarm: { addListener: () => {} },
+        },
+        tabs: {
+          query: (filter, callback) => callback([]),
+          onUpdated: { addListener: () => {} },
+          onRemoved: { addListener: () => {} },
+        },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    refresh.initializeRefreshSystem();
+    // initializeRefreshSystem() is sync; the resume check is a fire-and-forget
+    // getBackfillComplete().then(...) — flush that microtask/macrotask queue.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const backfillAlarm = alarmCreates.find((a) => a.name === 'returnwatch_backfill_scan');
+    assert(backfillAlarm, 'Starts the backfill alarm on startup when backfill is incomplete');
+  });
+
+  it('initializeRefreshSystem() does not start the backfill alarm on startup when backfill is already complete', async () => {
+    const alarmCreates = [];
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: (name, opts) => { alarmCreates.push({ name, opts }); },
+          clear: () => {},
+          get: async () => null,
+          onAlarm: { addListener: () => {} },
+        },
+        tabs: {
+          query: (filter, callback) => callback([]),
+          onUpdated: { addListener: () => {} },
+          onRemoved: { addListener: () => {} },
+        },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    refresh.initializeRefreshSystem();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const backfillAlarm = alarmCreates.find((a) => a.name === 'returnwatch_backfill_scan');
+    assert(!backfillAlarm, 'Does not start the backfill alarm when backfill is already complete');
+  });
+});

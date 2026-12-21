@@ -4,9 +4,9 @@
 
 **Reclaim** is a Gmail companion that automatically detects online purchases from order/delivery emails and tracks return deadlines. It helps users never miss return windows through a three-stage AI extraction pipeline.
 
-**Architecture**: Python FastAPI backend + Chrome Manifest V3 extension
+**Architecture**: Python FastAPI backend (stateless) + Chrome Manifest V3 extension
 **AI Model**: Google Gemini (via Vertex AI)
-**Database**: SQLite (single centralized database)
+**Database**: None server-side — fully stateless backend. `ReturnCard` data and Gmail OAuth are both handled/persisted client-side by the extension (see `BACKLOG.md`, stateless migration `7ce3c6d`)
 **Deployment**: Google Cloud Run
 
 ## North Star
@@ -19,7 +19,7 @@ Help users track and act on return windows before they expire. Every feature sho
 ## Critical Rules
 
 ### Single Database Principle
-All features use ONE centralized SQLite database at `reclaim/data/reclaim.db`. Creating new databases is forbidden without architectural review. Use `reclaim/infrastructure/database.py` for all database access.
+The backend is fully stateless, including for OAuth: `ReturnCard`s are computed per-request by the extraction pipeline and returned to the extension, which persists them client-side (see `extension/modules/sync/scanner.js` and `store.js`), and Gmail OAuth is handled client-side by the extension (`extension/modules/gmail/auth.js`) via `chrome.identity`. There is no server-side database at all: `reclaim/infrastructure/database.py` referenced in older docs no longer exists (removed in the stateless migration, `7ce3c6d`). The orphaned pre-stateless subsystem that still referenced a dead `BaseRepository`/SQLite pattern (`reclaim/gmail/` package, `reclaim/storage/user_credentials_repository.py` + `cloud.py`/`models.py`/`checkpoint.py`, `reclaim/infrastructure/{retry,circuitbreaker,idempotency,auth}.py`, `reclaim/runtime/`, `reclaim/api/middleware/auth.py`) has been deleted (2026-12-20 dead-code audit, `DEAD_CODE_AUDIT.md`) — none of it was reachable from `reclaim/api/app.py` (only `health_router` and `extract_router` are mounted).
 
 ### Three-Stage Extraction Pipeline
 Email processing follows a fixed cost-optimization pattern:
@@ -50,10 +50,9 @@ reclaim/                    # Python backend
 │   ├── extractor.py        # 3-stage pipeline orchestrator
 │   ├── filters.py          # Stage 1: Domain filtering
 │   ├── returnability_classifier.py  # Stage 2: LLM check
-│   ├── field_extractor.py  # Stage 3: Field extraction
-│   └── repository.py       # Database persistence
-├── infrastructure/         # Database, cross-cutting concerns
-├── gmail/                  # Gmail API client
+│   └── field_extractor.py  # Stage 3: Field extraction
+├── infrastructure/         # LLM budget, env/settings — cross-cutting concerns
+├── storage/                 # cache.py only — no server-side persistence (stateless backend)
 ├── llm/                    # LLM client abstraction
 └── utils/                  # Email parsing, PII redaction
 
@@ -184,16 +183,21 @@ with get_db_connection() as conn:
 
 See `BACKLOG.md` for the full prioritized list. Key items:
 
+### Resolved since last audit (verified 2026-12-20)
+- **User authentication is implemented**: `reclaim/api/middleware/user_auth.py` verifies Google OAuth tokens (audience-checked, TTL-cached), and `AuthenticatedUser.id` is threaded through to `ReturnCard.user_id` in `reclaim/api/routes/extract.py`.
+- **Extension XSS mitigated**: untrusted fields rendered into the sidebar (`merchant_display_name`, `item_summary`, dialog text) are passed through `escapeHtml()` before being placed in `innerHTML` (`extension/returns-sidebar-inner.js`).
+- **LLM cost budgeting exists**: `reclaim/infrastructure/llm_budget.py` (`check_budget` / `record_llm_call`), wired into `extractor.py`.
+- `datetime.utcnow()` no longer appears anywhere in the codebase.
+
 ### Critical (P0) - Must fix before production
-- **No user authentication** on API endpoints - anyone can access any user's data
-- **All users share `default_user`** - no privacy isolation
-- **XSS vulnerability** in extension content script
+- **Live bug: per-user LLM rate limiter was broken** — `_check_llm_rate_limit` in `reclaim/api/routes/extract.py` read `user.user_id`, but `AuthenticatedUser` only has `.id`. Every request hitting the dependency raised `AttributeError`. Fixed 2026-12-20.
+- **Orphaned dead code from the pre-stateless architecture**: `reclaim/infrastructure/auth.py` (weaker legacy auth path), and `reclaim/storage/user_credentials_repository.py` + `reclaim/gmail/oauth.py` + `reclaim/gmail/authenticated_client.py` (server-side OAuth credential storage that depends on `BaseRepository`, a stub that unconditionally raises `NotImplementedError`). None of these are imported by anything reachable from `reclaim/api/app.py`. Low risk as-is (unreachable), but a real risk if anyone extends the API by wiring one of these back in — would crash immediately. Recommend deleting all four files rather than leaving them in the tree.
 
 ### High Priority (P1) - Fix before scaling
-- In-memory rate limiting doesn't work with multiple Cloud Run instances
-- No LLM cost budget/rate limiting
-- SQLite on ephemeral storage (data loss on instance restart)
-- `datetime.utcnow()` deprecated - use `datetime.now(timezone.utc)`
+- In-memory rate limiting (`TTLCache`) doesn't work with multiple Cloud Run instances
+- No CI pipeline at all (see `BACKLOG.md`)
+- `mypy` is configured but not enforcing (`disallow_untyped_defs = false`, `check_untyped_defs = false`) — type checking is advisory only
+- Test coverage is concentrated almost entirely in the extraction pipeline (`test_extraction_pipeline.py`); no test coverage for auth, rate limiting, or the storage/repository layer
 
 ## Architecture Review Notes
 

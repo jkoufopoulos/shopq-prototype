@@ -14,7 +14,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
@@ -35,7 +35,7 @@ def _use_llm() -> bool:
     return os.getenv("RECLAIM_USE_LLM", os.getenv("SHOPQ_USE_LLM", "false")).lower() == "true"
 
 
-class ReceiptType(str, Enum):
+class ReceiptType(StrEnum):
     """Type of receipt/transaction."""
 
     PRODUCT_ORDER = "product_order"  # Physical goods (returnable)

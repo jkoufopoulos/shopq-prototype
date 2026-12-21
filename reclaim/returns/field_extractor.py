@@ -123,8 +123,15 @@ EXTRACTOR_RESPONSE_SCHEMA = {
     },
     "required": ["merchant_name", "item_summary"],
     "propertyOrdering": [
-        "merchant_name", "item_summary", "order_number", "amount", "currency",
-        "order_date", "delivery_date", "explicit_return_by", "return_window_days",
+        "merchant_name",
+        "item_summary",
+        "order_number",
+        "amount",
+        "currency",
+        "order_date",
+        "delivery_date",
+        "explicit_return_by",
+        "return_window_days",
         "return_policy_quote",
     ],
 }
@@ -226,7 +233,11 @@ class ReturnFieldExtractor:
 
         cleaned = order_num.strip().strip("-").strip()
 
-        if not cleaned or len(cleaned) < PIPELINE_ORDER_NUM_MIN_LEN or len(cleaned) > PIPELINE_ORDER_NUM_MAX_LEN:
+        if (
+            not cleaned
+            or len(cleaned) < PIPELINE_ORDER_NUM_MIN_LEN
+            or len(cleaned) > PIPELINE_ORDER_NUM_MAX_LEN
+        ):
             return None
 
         # Reject if it's a common word

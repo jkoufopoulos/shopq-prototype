@@ -424,7 +424,7 @@ class TestBatchConcurrency:
         call_log = []
         lock = threading.Lock()
 
-        def fake_process_one(user_id, email):
+        def fake_process_one(_user_id, email):
             idx = int(email["id"].split("_")[1])
             # Earlier-indexed emails sleep longer, so they'd finish LAST in
             # wall-clock time if the implementation didn't preserve order.
@@ -459,7 +459,7 @@ class TestBatchConcurrency:
         lock = threading.Lock()
         state = {"in_flight": 0, "max_observed": 0}
 
-        def fake_process_one(user_id, email):
+        def fake_process_one(_user_id, email):
             with lock:
                 state["in_flight"] += 1
                 state["max_observed"] = max(state["max_observed"], state["in_flight"])

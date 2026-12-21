@@ -24,7 +24,11 @@ logger = get_logger(__name__)
 # SEC-007: Whitelist specific extension IDs to prevent malicious extensions
 # Set RECLAIM_EXTENSION_IDS as comma-separated list of allowed extension IDs
 # In development, unpacked extensions have dynamic IDs, so we allow configuration
-ALLOWED_EXTENSION_IDS = set(filter(None, os.getenv("RECLAIM_EXTENSION_IDS", os.getenv("SHOPQ_EXTENSION_IDS", "")).split(",")))
+ALLOWED_EXTENSION_IDS = set(
+    filter(
+        None, os.getenv("RECLAIM_EXTENSION_IDS", os.getenv("SHOPQ_EXTENSION_IDS", "")).split(",")
+    )
+)
 
 # Methods that modify state and require CSRF protection
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -131,7 +135,8 @@ class CSRFMiddleware(BaseHTTPMiddleware):
                     ext_id = referer_origin.replace("chrome-extension://", "").split("/")[0]
                     if (
                         not ALLOWED_EXTENSION_IDS
-                        and os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development")) == "development"
+                        and os.getenv("RECLAIM_ENV", os.getenv("SHOPQ_ENV", "development"))
+                        == "development"
                     ):
                         return await call_next(request)
                     if ext_id in ALLOWED_EXTENSION_IDS:

@@ -11,9 +11,7 @@ Two judges:
 
 from __future__ import annotations
 
-import json
 import os
-import re
 
 
 def _result(name: str, passed: bool, detail: str) -> dict:
@@ -70,10 +68,10 @@ Source email body (first 1000 chars):
 {email_body}
 
 Extracted data:
-- Merchant: {card.get('merchant', 'N/A')}
-- Item: {card.get('item_summary', 'N/A')}
-- Order number: {card.get('order_number', 'N/A')}
-- Return by date: {card.get('return_by_date', 'N/A')}
+- Merchant: {card.get("merchant", "N/A")}
+- Item: {card.get("item_summary", "N/A")}
+- Order number: {card.get("order_number", "N/A")}
+- Return by date: {card.get("return_by_date", "N/A")}
 
 Is this extraction reasonable? Consider:
 1. Does the merchant match the email sender?
@@ -89,10 +87,9 @@ Respond with exactly one line: PASS: <reason> or FAIL: <reason>"""
     response = response.strip().split("\n")[0]
     if response.upper().startswith("PASS"):
         return _result("judge_extraction_quality", True, response)
-    elif response.upper().startswith("FAIL"):
+    if response.upper().startswith("FAIL"):
         return _result("judge_extraction_quality", False, response)
-    else:
-        return _result("judge_extraction_quality", True, f"ambiguous judge response: {response[:80]}")
+    return _result("judge_extraction_quality", True, f"ambiguous judge response: {response[:80]}")
 
 
 def confidence_calibration_judge(result: dict, case: dict) -> dict:
@@ -114,7 +111,7 @@ Source email body (first 1000 chars):
 System assigned confidence: {confidence}
 (EXACT = explicit return date found in email, ESTIMATED = calculated from merchant rules, UNKNOWN = no date info)
 
-Extracted return_by_date: {card.get('return_by_date', 'None')}
+Extracted return_by_date: {card.get("return_by_date", "None")}
 
 Is the confidence level appropriate? Consider:
 - EXACT: should only be used when the email explicitly states a return-by date
@@ -130,10 +127,9 @@ Respond with exactly one line: PASS: <reason> or FAIL: <reason>"""
     response = response.strip().split("\n")[0]
     if response.upper().startswith("PASS"):
         return _result("judge_confidence_calibration", True, response)
-    elif response.upper().startswith("FAIL"):
+    if response.upper().startswith("FAIL"):
         return _result("judge_confidence_calibration", False, response)
-    else:
-        return _result("judge_confidence_calibration", True, f"ambiguous: {response[:80]}")
+    return _result("judge_confidence_calibration", True, f"ambiguous: {response[:80]}")
 
 
 # All judge evals

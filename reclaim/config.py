@@ -55,7 +55,8 @@ LLM_GLOBAL_DAILY_LIMIT: int = 10000
 
 # --- Extension ---
 CHROME_EXTENSION_ID: str = _env(
-    "RECLAIM_CHROME_EXTENSION_ID", "SHOPQ_CHROME_EXTENSION_ID",
+    "RECLAIM_CHROME_EXTENSION_ID",
+    "SHOPQ_CHROME_EXTENSION_ID",
     "aagmmkcefeaaffcnfgdfhnfokhnajhbb",
 )
 CHROME_EXTENSION_ORIGIN: str = f"chrome-extension://{CHROME_EXTENSION_ID}"

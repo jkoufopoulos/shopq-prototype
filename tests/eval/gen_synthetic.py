@@ -206,12 +206,12 @@ MERCHANTS = {
 ITEMS = {
     "amazon": "Sony WH-1000XM5 Wireless Noise Cancelling Headphones, Black",
     "target": "KitchenAid Artisan Series 5-Qt Stand Mixer - Empire Red",
-    "walmart": "Samsung 55\" Class 4K UHD Smart LED TV (UN55AU8000)",
+    "walmart": 'Samsung 55" Class 4K UHD Smart LED TV (UN55AU8000)',
     "nike": "Nike Air Max 90 - Men's - White/Black - Size 10.5",
     "apple": "AirPods Pro (2nd generation) with MagSafe Charging Case",
     "zappos": "New Balance Fresh Foam 990v5 - Grey/Castlerock - Size 11 D",
     "nordstrom": "Vince Cashmere Crewneck Sweater - Navy - Size L",
-    "bestbuy": "LG C3 65\" 4K OLED evo Smart TV - OLED65C3PUA",
+    "bestbuy": 'LG C3 65" 4K OLED evo Smart TV - OLED65C3PUA',
     "etsy": "Handmade Ceramic Pour-Over Coffee Dripper - Speckled White",
     "allbirds": "Men's Tree Runners - Natural White/Natural White - Size 10",
     "gap": "Relaxed Taper GapFlex Jeans with Washwell - Dark Wash - 32x32",
@@ -231,6 +231,7 @@ ITEMS = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _seq_id(prefix: str, seq: int) -> str:
     return f"syn-{prefix}-{seq:03d}"
@@ -260,10 +261,14 @@ def _dates(order_offset: int = 0) -> dict:
     }
 
 
-def _expect_extract(domain: str, order_num: str | None = None, *,
-                     confidence: str = "estimated",
-                     return_days: int | None = None,
-                     must_not: list[str] | None = None) -> dict:
+def _expect_extract(
+    domain: str,
+    order_num: str | None = None,
+    *,
+    confidence: str = "estimated",
+    return_days: int | None = None,
+    must_not: list[str] | None = None,
+) -> dict:
     return {
         "should_extract": True,
         "merchant_domain": domain,
@@ -322,6 +327,7 @@ GENERIC_FOOTER = (
 # Template: Amazon (most common merchant — test thoroughly)
 # ---------------------------------------------------------------------------
 
+
 def amazon_order_realistic(seq: int) -> dict:
     """Realistic Amazon order confirmation with full boilerplate."""
     d = _dates()
@@ -341,8 +347,7 @@ def amazon_order_realistic(seq: int) -> dict:
         f"John D.\n"
         f"New York, NY\n\n"
         f"Order Total: $348.00\n"
-        f"Payment: Visa ending in 4242"
-        + AMAZON_FOOTER
+        f"Payment: Visa ending in 4242" + AMAZON_FOOTER
     )
 
     return {
@@ -371,8 +376,7 @@ def amazon_shipped_realistic(seq: int) -> dict:
         f"Shipped with USPS Tracking\n"
         f"Tracking ID: 9400111899223033005282\n\n"
         f"Arriving {d['delivery_str']}\n\n"
-        f"Order #{order_num}"
-        + AMAZON_FOOTER
+        f"Order #{order_num}" + AMAZON_FOOTER
     )
 
     return {
@@ -399,8 +403,7 @@ def amazon_delivered_realistic(seq: int) -> dict:
         f"Your package was left near the front door.\n\n"
         f"{item}\n\n"
         f"Order #{order_num}\n\n"
-        f"How was your delivery experience? Rate your delivery"
-        + AMAZON_FOOTER
+        f"How was your delivery experience? Rate your delivery" + AMAZON_FOOTER
     )
 
     return {
@@ -430,17 +433,16 @@ def amazon_multi_item(seq: int) -> dict:
         f"Logitech MX Master 3S Wireless Mouse - Graphite\n"
         f"Qty: 1\n"
         f"$89.99\n\n"
-        f"Rain-X Latitude Water Repellency 2-in-1 Wiper Blades, 24\" and 18\"\n"
+        f'Rain-X Latitude Water Repellency 2-in-1 Wiper Blades, 24" and 18"\n'
         f"Qty: 1\n"
         f"$47.98\n\n"
-        f"Order Total: $161.96"
-        + AMAZON_FOOTER
+        f"Order Total: $161.96" + AMAZON_FOOTER
     )
 
     return {
         "id": _seq_id("amz-multi", seq),
         "from_address": "auto-confirm@amazon.com",
-        "subject": f"Your Amazon.com order of Anker USB C Charger... and 2 more items",
+        "subject": "Your Amazon.com order of Anker USB C Charger... and 2 more items",
         "body": body,
         "body_html": None,
         "expected": _expect_extract("amazon.com", order_num, return_days=30),
@@ -457,8 +459,7 @@ def amazon_no_order_number(seq: int) -> dict:
         f"Your order is confirmed!\n\n"
         f"Sony WH-1000XM5 Wireless Headphones\n"
         f"Arriving {d['delivery_str']}\n\n"
-        f"Total: $348.00"
-        + AMAZON_FOOTER
+        f"Total: $348.00" + AMAZON_FOOTER
     )
 
     return {
@@ -475,6 +476,7 @@ def amazon_no_order_number(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Template: Target (different format from Amazon)
 # ---------------------------------------------------------------------------
+
 
 def target_order(seq: int) -> dict:
     d = _dates()
@@ -518,8 +520,7 @@ def target_shipped(seq: int) -> dict:
         f"KitchenAid Artisan Series 5-Qt Stand Mixer - Empire Red\n"
         f"Shipped via UPS\n"
         f"Tracking: 1Z12345E0205271688\n\n"
-        f"Estimated delivery: {d['delivery_str']}"
-        + TARGET_FOOTER
+        f"Estimated delivery: {d['delivery_str']}" + TARGET_FOOTER
     )
 
     return {
@@ -536,6 +537,7 @@ def target_shipped(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Template: Best Buy (HTML-heavy — body text is often almost empty)
 # ---------------------------------------------------------------------------
+
 
 def bestbuy_html_order(seq: int) -> dict:
     """Best Buy sends mostly HTML — plain text body is just a link."""
@@ -586,6 +588,7 @@ def bestbuy_html_order(seq: int) -> dict:
 # Template: Nike (direct-to-consumer brand style)
 # ---------------------------------------------------------------------------
 
+
 def nike_order(seq: int) -> dict:
     d = _dates()
     order_num = _order_number("nike", seq)
@@ -605,8 +608,7 @@ def nike_order(seq: int) -> dict:
         f"John D.\n"
         f"123 Main St, New York, NY 10001\n\n"
         f"ORDER TOTAL: $138.45\n\n"
-        f"Need help? Visit nike.com/help or call 1-800-344-6453"
-        + GENERIC_FOOTER
+        f"Need help? Visit nike.com/help or call 1-800-344-6453" + GENERIC_FOOTER
     )
 
     return {
@@ -623,6 +625,7 @@ def nike_order(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Template: Nordstrom (upscale, different tone)
 # ---------------------------------------------------------------------------
+
 
 def nordstrom_order(seq: int) -> dict:
     d = _dates()
@@ -656,6 +659,7 @@ def nordstrom_order(seq: int) -> dict:
 # Template: Etsy (marketplace with seller info)
 # ---------------------------------------------------------------------------
 
+
 def etsy_order(seq: int) -> dict:
     d = _dates()
     order_num = _order_number("etsy", seq)
@@ -670,14 +674,13 @@ def etsy_order(seq: int) -> dict:
         f"Estimated delivery: {d['delivery_str']}\n\n"
         f"This order is sold by CeramicStudioNY. "
         f"If you need help, you can contact the seller directly.\n\n"
-        f"View your order: https://www.etsy.com/your/purchases/{order_num}"
-        + GENERIC_FOOTER
+        f"View your order: https://www.etsy.com/your/purchases/{order_num}" + GENERIC_FOOTER
     )
 
     return {
         "id": _seq_id("etsy-order", seq),
         "from_address": "transaction@etsy.com",
-        "subject": f"You made a purchase from CeramicStudioNY",
+        "subject": "You made a purchase from CeramicStudioNY",
         "body": body,
         "body_html": None,
         "expected": _expect_extract("etsy.com", order_num, return_days=30),
@@ -688,6 +691,7 @@ def etsy_order(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Template: Apple (terse, premium)
 # ---------------------------------------------------------------------------
+
 
 def apple_order(seq: int) -> dict:
     d = _dates()
@@ -722,6 +726,7 @@ def apple_order(seq: int) -> dict:
 # Template: Zappos (365-day return window, friendly tone)
 # ---------------------------------------------------------------------------
 
+
 def zappos_order(seq: int) -> dict:
     d = _dates()
     order_num = _order_number("zappos", seq)
@@ -736,8 +741,7 @@ def zappos_order(seq: int) -> dict:
         f"Remember — Zappos offers FREE 365-day returns!\n"
         f"Not the right fit? No worries, send it back anytime.\n\n"
         f"Customer Loyalty Team\n"
-        f"1-800-927-7671"
-        + GENERIC_FOOTER
+        f"1-800-927-7671" + GENERIC_FOOTER
     )
 
     return {
@@ -755,6 +759,7 @@ def zappos_order(seq: int) -> dict:
 # Template: Walmart (different shipping format)
 # ---------------------------------------------------------------------------
 
+
 def walmart_order(seq: int) -> dict:
     d = _dates()
     order_num = _order_number("walmart", seq)
@@ -769,8 +774,7 @@ def walmart_order(seq: int) -> dict:
         f"$397.99\n\n"
         f"Payment method: Visa ****4242\n"
         f"Order total: $432.67\n\n"
-        f"Track your order at walmart.com/orders"
-        + GENERIC_FOOTER
+        f"Track your order at walmart.com/orders" + GENERIC_FOOTER
     )
 
     return {
@@ -788,6 +792,7 @@ def walmart_order(seq: int) -> dict:
 # Template: Allbirds (DTC minimal)
 # ---------------------------------------------------------------------------
 
+
 def allbirds_order(seq: int) -> dict:
     d = _dates()
     order_num = _order_number("allbirds", seq)
@@ -801,8 +806,7 @@ def allbirds_order(seq: int) -> dict:
         f"$98.00\n\n"
         f"Estimated delivery: {d['delivery_str']}\n\n"
         f"Made from natural materials, designed for everyday.\n\n"
-        f"Questions? hello@allbirds.com"
-        + GENERIC_FOOTER
+        f"Questions? hello@allbirds.com" + GENERIC_FOOTER
     )
 
     return {
@@ -820,6 +824,7 @@ def allbirds_order(seq: int) -> dict:
 # Variation: Explicit return date in email body
 # ---------------------------------------------------------------------------
 
+
 def explicit_return_date(merchant_key: str, seq: int) -> dict:
     m = MERCHANTS[merchant_key]
     d = _dates()
@@ -836,8 +841,7 @@ def explicit_return_date(merchant_key: str, seq: int) -> dict:
         f"RETURN POLICY\n"
         f"You can return this item for a full refund by {return_date.strftime('%B %d, %Y')}.\n"
         f"Start a return at {m['name'].lower().replace(' ', '')}.com/returns\n\n"
-        f"Order Total: $138.45"
-        + GENERIC_FOOTER
+        f"Order Total: $138.45" + GENERIC_FOOTER
     )
 
     return {
@@ -847,18 +851,25 @@ def explicit_return_date(merchant_key: str, seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract(
-            m["domain"], order_num,
+            m["domain"],
+            order_num,
             confidence="exact",
             return_days=m["return_window_days"],
         ),
-        "tags": [merchant_key, "order_confirmation", "explicit_return_date",
-                 "with_order_number", "realistic"],
+        "tags": [
+            merchant_key,
+            "order_confirmation",
+            "explicit_return_date",
+            "with_order_number",
+            "realistic",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # Variation: Unknown merchant (tests heuristic path in filter)
 # ---------------------------------------------------------------------------
+
 
 def unknown_merchant_order(seq: int) -> dict:
     """Order from a merchant NOT in the allowlist or blocklist."""
@@ -872,8 +883,7 @@ def unknown_merchant_order(seq: int) -> dict:
         f"$98.00\n\n"
         f"Estimated delivery: {d['delivery_str']}\n"
         f"Order total: $106.82\n\n"
-        f"Need help? support@outdoorvoices.com"
-        + GENERIC_FOOTER
+        f"Need help? support@outdoorvoices.com" + GENERIC_FOOTER
     )
 
     return {
@@ -883,8 +893,13 @@ def unknown_merchant_order(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("outdoorvoices.com", "OV-87654", return_days=30),
-        "tags": ["unknown_merchant", "order_confirmation", "with_order_number",
-                 "heuristic_path", "realistic"],
+        "tags": [
+            "unknown_merchant",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
@@ -903,8 +918,7 @@ def unknown_merchant_shopify(seq: int) -> dict:
         f"Estimated delivery: {d['delivery_str']}\n"
         f"Subtotal: $48.00\n"
         f"Shipping: Free\n"
-        f"Total: $51.12"
-        + GENERIC_FOOTER
+        f"Total: $51.12" + GENERIC_FOOTER
     )
 
     return {
@@ -914,14 +928,21 @@ def unknown_merchant_shopify(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("iliabeauty.com", "1042", return_days=30),
-        "tags": ["unknown_merchant", "shopify", "order_confirmation",
-                 "with_order_number", "heuristic_path", "realistic"],
+        "tags": [
+            "unknown_merchant",
+            "shopify",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # Variation: International merchant
 # ---------------------------------------------------------------------------
+
 
 def international_merchant(seq: int) -> dict:
     d = _dates()
@@ -948,14 +969,20 @@ def international_merchant(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("asos.com", "987654321", return_days=30),
-        "tags": ["international", "order_confirmation", "with_order_number",
-                 "heuristic_path", "realistic"],
+        "tags": [
+            "international",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # Edge case: Newsletter / promotional (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def newsletter_from_retailer(merchant_key: str, seq: int) -> dict:
     """Newsletter FROM a known retailer domain — tricky because domain passes filter."""
@@ -986,6 +1013,7 @@ def newsletter_from_retailer(merchant_key: str, seq: int) -> dict:
 # Edge case: Review / survey request from retailer (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def review_request(merchant_key: str, seq: int) -> dict:
     """Post-purchase review request — NOT an order email."""
     m = MERCHANTS[merchant_key]
@@ -996,8 +1024,7 @@ def review_request(merchant_key: str, seq: int) -> dict:
         f"Your feedback helps us improve.\n\n"
         f"Rate your experience:\n"
         f"https://{m['domain']}/review?ref=email\n\n"
-        f"Thank you for being a {m['name']} customer."
-        + GENERIC_FOOTER
+        f"Thank you for being a {m['name']} customer." + GENERIC_FOOTER
     )
 
     return {
@@ -1014,6 +1041,7 @@ def review_request(merchant_key: str, seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Password reset from retailer (tricky false positive)
 # ---------------------------------------------------------------------------
+
 
 def password_reset_from_retailer(seq: int) -> dict:
     """Password reset from amazon.com — domain matches allowlist but not a purchase."""
@@ -1042,6 +1070,7 @@ def password_reset_from_retailer(seq: int) -> dict:
 # Edge case: Gift card purchase (digital, non-returnable)
 # ---------------------------------------------------------------------------
 
+
 def gift_card_purchase(seq: int) -> dict:
     body = (
         "Hello,\n\n"
@@ -1050,8 +1079,7 @@ def gift_card_purchase(seq: int) -> dict:
         "Delivery Method: Email\n"
         "Recipient: jane@example.com\n\n"
         "The gift card has been delivered to the recipient's email address.\n\n"
-        "Order #112-9876543-1234567"
-        + AMAZON_FOOTER
+        "Order #112-9876543-1234567" + AMAZON_FOOTER
     )
 
     return {
@@ -1068,6 +1096,7 @@ def gift_card_purchase(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Subscription / digital service (blocklisted domains)
 # ---------------------------------------------------------------------------
+
 
 def subscription_netflix(seq: int) -> dict:
     body = (
@@ -1117,6 +1146,7 @@ def subscription_spotify(seq: int) -> dict:
 # Edge case: Digital purchase (Steam — blocklisted)
 # ---------------------------------------------------------------------------
 
+
 def digital_purchase_steam(seq: int) -> dict:
     body = (
         "Thank you for your Steam purchase!\n\n"
@@ -1143,6 +1173,7 @@ def digital_purchase_steam(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Ride receipt (blocklisted)
 # ---------------------------------------------------------------------------
+
 
 def ride_receipt_uber(seq: int) -> dict:
     body = (
@@ -1176,6 +1207,7 @@ def ride_receipt_uber(seq: int) -> dict:
 # Edge case: Food delivery (blocklisted)
 # ---------------------------------------------------------------------------
 
+
 def food_delivery_doordash(seq: int) -> dict:
     body = (
         "Your DoorDash order is confirmed!\n\n"
@@ -1207,6 +1239,7 @@ def food_delivery_doordash(seq: int) -> dict:
 # Edge case: Grocery / perishable order
 # ---------------------------------------------------------------------------
 
+
 def grocery_amazon_fresh(seq: int) -> dict:
     """Amazon Fresh grocery order — technically amazon.com but perishable."""
     body = (
@@ -1220,8 +1253,7 @@ def grocery_amazon_fresh(seq: int) -> dict:
         "Subtotal: $32.47\n"
         "Delivery: Free\n"
         "Total: $34.63\n\n"
-        "Your order was placed through Amazon Fresh."
-        + AMAZON_FOOTER
+        "Your order was placed through Amazon Fresh." + AMAZON_FOOTER
     )
 
     return {
@@ -1239,6 +1271,7 @@ def grocery_amazon_fresh(seq: int) -> dict:
 # Edge case: Cancellation email
 # ---------------------------------------------------------------------------
 
+
 def cancellation_email(seq: int) -> dict:
     order_num = "112-1234567-7654321"
 
@@ -1249,8 +1282,7 @@ def cancellation_email(seq: int) -> dict:
         f"Sony WH-1000XM5 Wireless Headphones\n"
         f"$348.00\n\n"
         f"Your payment method has not been charged for this item.\n\n"
-        f"If you still need this item, you can place a new order at amazon.com."
-        + AMAZON_FOOTER
+        f"If you still need this item, you can place a new order at amazon.com." + AMAZON_FOOTER
     )
 
     return {
@@ -1268,6 +1300,7 @@ def cancellation_email(seq: int) -> dict:
 # Edge case: Refund / return confirmation (not a new purchase)
 # ---------------------------------------------------------------------------
 
+
 def refund_confirmation(seq: int) -> dict:
     body = (
         "Hello,\n\n"
@@ -1277,8 +1310,7 @@ def refund_confirmation(seq: int) -> dict:
         "Refund method: Visa ending in 4242\n"
         "Expected: 3-5 business days\n\n"
         "Order #112-7654321-1234567\n\n"
-        "Thank you for returning this item."
-        + AMAZON_FOOTER
+        "Thank you for returning this item." + AMAZON_FOOTER
     )
 
     return {
@@ -1295,6 +1327,7 @@ def refund_confirmation(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Shipping carrier email (not from merchant)
 # ---------------------------------------------------------------------------
+
 
 def carrier_notification(seq: int) -> dict:
     """UPS delivery notification — not a purchase email."""
@@ -1324,6 +1357,7 @@ def carrier_notification(seq: int) -> dict:
 # Edge case: Financial transaction (blocklisted)
 # ---------------------------------------------------------------------------
 
+
 def venmo_payment(seq: int) -> dict:
     body = (
         "You paid Mike S. $42.00\n\n"
@@ -1347,6 +1381,7 @@ def venmo_payment(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Travel booking (blocklisted)
 # ---------------------------------------------------------------------------
+
 
 def travel_booking(seq: int) -> dict:
     body = (
@@ -1376,13 +1411,10 @@ def travel_booking(seq: int) -> dict:
 # Edge case: Empty / minimal body
 # ---------------------------------------------------------------------------
 
+
 def minimal_order_email(seq: int) -> dict:
     """Very minimal order email — tests extraction with sparse info."""
-    body = (
-        "Your order has been placed.\n\n"
-        "Nike Air Max 90\n"
-        "$130.00\n"
-    )
+    body = "Your order has been placed.\n\nNike Air Max 90\n$130.00\n"
 
     return {
         "id": _seq_id("edge-minimal", seq),
@@ -1421,6 +1453,7 @@ def body_is_just_boilerplate(merchant_key: str, seq: int) -> dict:
 # Edge case: Marketing disguised as order email
 # ---------------------------------------------------------------------------
 
+
 def marketing_disguised_as_order(seq: int) -> dict:
     """Subject looks like an order, but body is marketing."""
     body = (
@@ -1440,14 +1473,20 @@ def marketing_disguised_as_order(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_reject("amazon.com"),
-        "tags": ["amazon", "edge_case", "marketing_disguised", "false_positive_risk",
-                 "should_reject"],
+        "tags": [
+            "amazon",
+            "edge_case",
+            "marketing_disguised",
+            "false_positive_risk",
+            "should_reject",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # Edge case: Price drop alert (from retailer domain)
 # ---------------------------------------------------------------------------
+
 
 def price_drop_alert(seq: int) -> dict:
     body = (
@@ -1457,8 +1496,7 @@ def price_drop_alert(seq: int) -> dict:
         "Now: $298.00\n"
         "Save: $101.99 (26%)\n\n"
         "Add to cart >\n\n"
-        "You're getting this email because this item is on your Amazon Wish List."
-        + AMAZON_FOOTER
+        "You're getting this email because this item is on your Amazon Wish List." + AMAZON_FOOTER
     )
 
     return {
@@ -1475,6 +1513,7 @@ def price_drop_alert(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Edge case: Ticket / event purchase (non-returnable, blocklisted)
 # ---------------------------------------------------------------------------
+
 
 def event_ticket(seq: int) -> dict:
     body = (
@@ -1507,6 +1546,7 @@ def event_ticket(seq: int) -> dict:
 # Edge case: Shipment from Narvar (shipping service with merchant subdomain)
 # ---------------------------------------------------------------------------
 
+
 def narvar_shipping(seq: int) -> dict:
     """Narvar tracking email — from_address is narvar.com but email is about a Nike order."""
     d = _dates()
@@ -1530,8 +1570,14 @@ def narvar_shipping(seq: int) -> dict:
         # is from Nike. Pipeline may extract narvar/ship domain or nike.com.
         # Don't assert merchant_domain since it's legitimately ambiguous.
         "expected": _expect_extract("", "C1000042", return_days=60),
-        "tags": ["nike", "edge_case", "narvar", "shipping_service",
-                 "shipping_notification", "with_order_number"],
+        "tags": [
+            "nike",
+            "edge_case",
+            "narvar",
+            "shipping_service",
+            "shipping_notification",
+            "with_order_number",
+        ],
     }
 
 
@@ -1543,6 +1589,7 @@ def narvar_shipping(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # New Merchants from merchant_rules.yaml (EXTRACT)
 # ---------------------------------------------------------------------------
+
 
 def gap_order(seq: int) -> dict:
     d = _dates()
@@ -1557,8 +1604,7 @@ def gap_order(seq: int) -> dict:
         f"$69.95\n\n"
         f"Estimated delivery: {d['delivery_str']}\n\n"
         f"Free returns within 30 days at any Gap, Old Navy, or Banana Republic store.\n\n"
-        f"Gap Inc. | Manage your order at gap.com/orders"
-        + GENERIC_FOOTER
+        f"Gap Inc. | Manage your order at gap.com/orders" + GENERIC_FOOTER
     )
 
     return {
@@ -1584,8 +1630,7 @@ def oldnavy_order(seq: int) -> dict:
         f"$16.99\n\n"
         f"Estimated delivery: {d['delivery_str']}\n"
         f"Shipping: FREE on orders $50+\n\n"
-        f"Old Navy | Gap Inc."
-        + GENERIC_FOOTER
+        f"Old Navy | Gap Inc." + GENERIC_FOOTER
     )
 
     return {
@@ -1612,8 +1657,7 @@ def jcrew_order(seq: int) -> dict:
         f"Ships by: {d['ship_str']}\n"
         f"Estimated arrival: {d['delivery_str']}\n\n"
         f"Free returns within 30 days — in stores or by mail.\n\n"
-        f"J.Crew Group, Inc. | 225 Liberty Street, New York, NY 10281"
-        + GENERIC_FOOTER
+        f"J.Crew Group, Inc. | 225 Liberty Street, New York, NY 10281" + GENERIC_FOOTER
     )
 
     return {
@@ -1641,8 +1685,7 @@ def athleta_order(seq: int) -> dict:
         f"Give-It-A-Workout Guarantee:\n"
         f"Work out in it, wash it, and if it doesn't perform, return it "
         f"within 60 days — no questions asked.\n\n"
-        f"Athleta | A Gap Inc. Brand"
-        + GENERIC_FOOTER
+        f"Athleta | A Gap Inc. Brand" + GENERIC_FOOTER
     )
 
     return {
@@ -1668,8 +1711,7 @@ def uniqlo_order(seq: int) -> dict:
         f"$79.90\n\n"
         f"Estimated Delivery: {d['delivery_str']}\n\n"
         f"You may return unworn items with tags within 30 days.\n\n"
-        f"UNIQLO USA LLC"
-        + GENERIC_FOOTER
+        f"UNIQLO USA LLC" + GENERIC_FOOTER
     )
 
     return {
@@ -1724,8 +1766,7 @@ def hm_order(seq: int) -> dict:
         f"$29.97\n\n"
         f"Delivery: Standard Shipping\n"
         f"Estimated delivery date: {d['delivery_str']}\n\n"
-        f"H&M Hennes & Mauritz | hm.com/returns"
-        + GENERIC_FOOTER
+        f"H&M Hennes & Mauritz | hm.com/returns" + GENERIC_FOOTER
     )
 
     return {
@@ -1754,8 +1795,7 @@ def adidas_order(seq: int) -> dict:
         f"ESTIMATED DELIVERY: {d['delivery_str']}\n\n"
         f"FREE RETURNS\n"
         f"Not the right fit? Return for free within 30 days.\n\n"
-        f"adidas America, Inc."
-        + GENERIC_FOOTER
+        f"adidas America, Inc." + GENERIC_FOOTER
     )
 
     return {
@@ -1795,8 +1835,14 @@ def ikea_order(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("ikea.com", order_num, return_days=365),
-        "tags": ["ikea", "order_confirmation", "with_order_number", "realistic",
-                 "large_item", "long_return_window"],
+        "tags": [
+            "ikea",
+            "order_confirmation",
+            "with_order_number",
+            "realistic",
+            "large_item",
+            "long_return_window",
+        ],
     }
 
 
@@ -1813,8 +1859,7 @@ def wayfair_order(seq: int) -> dict:
         f"Estimated Delivery: {d['delivery_str']}\n\n"
         f"Most items can be returned within 30 days of delivery.\n"
         f"Start a return at wayfair.com/myaccount\n\n"
-        f"Wayfair LLC | 4 Copley Place, Boston, MA 02116"
-        + GENERIC_FOOTER
+        f"Wayfair LLC | 4 Copley Place, Boston, MA 02116" + GENERIC_FOOTER
     )
 
     return {
@@ -1824,8 +1869,7 @@ def wayfair_order(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("wayfair.com", order_num, return_days=30),
-        "tags": ["wayfair", "order_confirmation", "with_order_number", "realistic",
-                 "large_item"],
+        "tags": ["wayfair", "order_confirmation", "with_order_number", "realistic", "large_item"],
     }
 
 
@@ -1844,8 +1888,7 @@ def costco_order(seq: int) -> dict:
         f"Estimated Delivery: {d['delivery_str']}\n\n"
         f"Costco's return policy: We guarantee your satisfaction on every "
         f"product we sell, with a full refund.\n\n"
-        f"Costco Wholesale | costco.com"
-        + GENERIC_FOOTER
+        f"Costco Wholesale | costco.com" + GENERIC_FOOTER
     )
 
     return {
@@ -1872,8 +1915,7 @@ def ebay_purchase(seq: int) -> dict:
         f"Order number: 12-34567-89012\n\n"
         f"Estimated delivery: {d['delivery_str']}\n\n"
         f"eBay Buyer Protection covers your purchase.\n"
-        f"If the item doesn't match the listing, you can return it."
-        + GENERIC_FOOTER
+        f"If the item doesn't match the listing, you can return it." + GENERIC_FOOTER
     )
 
     return {
@@ -1883,14 +1925,21 @@ def ebay_purchase(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("ebay.com", "12-34567-89012", return_days=30),
-        "tags": ["ebay", "marketplace", "order_confirmation", "with_order_number",
-                 "heuristic_path", "realistic"],
+        "tags": [
+            "ebay",
+            "marketplace",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # More email types for existing merchants (EXTRACT)
 # ---------------------------------------------------------------------------
+
 
 def target_store_pickup(seq: int) -> dict:
     """Target BOPIS — Buy Online, Pick Up In Store."""
@@ -1907,8 +1956,7 @@ def target_store_pickup(seq: int) -> dict:
         f"Dyson V8 Cordless Vacuum\n"
         f"$349.99\n\n"
         f"Please pick up by {d['delivery_str']}.\n"
-        f"Bring a valid photo ID."
-        + TARGET_FOOTER
+        f"Bring a valid photo ID." + TARGET_FOOTER
     )
 
     return {
@@ -1935,8 +1983,7 @@ def nordstrom_shipped(seq: int) -> dict:
         f"Shipped via UPS\n"
         f"Tracking: 1Z9999W99999999999\n\n"
         f"Estimated arrival: {d['delivery_str']}\n\n"
-        f"Free shipping. Free returns. All the time."
-        + GENERIC_FOOTER
+        f"Free shipping. Free returns. All the time." + GENERIC_FOOTER
     )
 
     return {
@@ -1957,12 +2004,11 @@ def walmart_delivered(seq: int) -> dict:
     body = (
         f"Your Walmart.com order has been delivered!\n\n"
         f"Order # {order_num}\n\n"
-        f"Samsung 55\" Class 4K UHD Smart LED TV\n\n"
+        f'Samsung 55" Class 4K UHD Smart LED TV\n\n'
         f"Delivered on {d['delivery_str']}\n"
         f"Left at: Front Door\n\n"
         f"Not satisfied? Start a return at walmart.com/returns\n"
-        f"Most items can be returned within 90 days."
-        + GENERIC_FOOTER
+        f"Most items can be returned within 90 days." + GENERIC_FOOTER
     )
 
     return {
@@ -1989,14 +2035,13 @@ def amazon_preorder(seq: int) -> dict:
         f"$74.99\n\n"
         f"Expected release date: March 15, 2026\n"
         f"We'll charge your payment method and ship when the item is released.\n"
-        f"You can cancel your pre-order at any time before it ships."
-        + AMAZON_FOOTER
+        f"You can cancel your pre-order at any time before it ships." + AMAZON_FOOTER
     )
 
     return {
         "id": _seq_id("amz-preorder", seq),
         "from_address": "auto-confirm@amazon.com",
-        "subject": f"Your Amazon.com pre-order of PlayStation 6...",
+        "subject": "Your Amazon.com pre-order of PlayStation 6...",
         "body": body,
         "body_html": None,
         "expected": _expect_extract("amazon.com", order_num, return_days=30),
@@ -2031,14 +2076,20 @@ def subscription_box_physical(seq: int) -> dict:
         "body_html": None,
         # "Fix #87654" is unusual — pipeline may not recognize it as an order number
         "expected": _expect_extract("stitchfix.com", confidence="estimated", return_days=30),
-        "tags": ["unknown_merchant", "subscription_box", "physical_items",
-                 "order_confirmation", "heuristic_path"],
+        "tags": [
+            "unknown_merchant",
+            "subscription_box",
+            "physical_items",
+            "order_confirmation",
+            "heuristic_path",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # Non-purchase emails from known retail domains (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def amazon_security_alert(seq: int) -> dict:
     body = (
@@ -2073,8 +2124,7 @@ def target_circle_rewards(seq: int) -> dict:
         "- Free same-day delivery on orders $35+\n"
         "- Exclusive offers just for you\n\n"
         "Start shopping: target.com\n\n"
-        "Thanks for being a loyal Target shopper!"
-        + TARGET_FOOTER
+        "Thanks for being a loyal Target shopper!" + TARGET_FOOTER
     )
 
     return {
@@ -2122,8 +2172,7 @@ def amazon_shipping_delay(seq: int) -> dict:
         "New delivery estimate: January 25, 2026\n\n"
         "We're sorry for the inconvenience. You don't need to take any action — "
         "your order is still on its way.\n\n"
-        "If you'd like to cancel, visit Your Orders."
-        + AMAZON_FOOTER
+        "If you'd like to cancel, visit Your Orders." + AMAZON_FOOTER
     )
 
     return {
@@ -2141,12 +2190,11 @@ def walmart_savings_alert(seq: int) -> dict:
     body = (
         "WEEKLY AD\n\n"
         "Great Savings This Week!\n\n"
-        "Rollback: Samsung 65\" TV — Was $599.99, Now $449.99\n"
+        'Rollback: Samsung 65" TV — Was $599.99, Now $449.99\n'
         "Rollback: Dyson V15 Vacuum — Was $749.99, Now $549.99\n"
         "New Low Price: KitchenAid Mixer — $299.99\n\n"
         "Shop these deals at walmart.com\n\n"
-        "Valid through January 25, 2026"
-        + GENERIC_FOOTER
+        "Valid through January 25, 2026" + GENERIC_FOOTER
     )
 
     return {
@@ -2169,8 +2217,7 @@ def nordstrom_sale_email(seq: int) -> dict:
         "- Leather boots from $129.90\n"
         "- Designer handbags from $199.90\n\n"
         "Shop the sale: nordstrom.com/anniversary\n\n"
-        "Prices go up August 6."
-        + GENERIC_FOOTER
+        "Prices go up August 6." + GENERIC_FOOTER
     )
 
     return {
@@ -2218,8 +2265,7 @@ def amazon_wishlist_notification(seq: int) -> dict:
         "Kindle Scribe (64 GB)\n"
         "Was: $389.99 | Now: $289.99 | Save 26%\n\n"
         "View your Wish List: amazon.com/wishlist\n\n"
-        "Prices and availability are subject to change."
-        + AMAZON_FOOTER
+        "Prices and availability are subject to change." + AMAZON_FOOTER
     )
 
     return {
@@ -2236,6 +2282,7 @@ def amazon_wishlist_notification(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Grocery / perishable from allowed domains (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def hellofresh_meal_kit(seq: int) -> dict:
     body = (
@@ -2278,14 +2325,13 @@ def amazon_supplements(seq: int) -> dict:
         f"Qty: 1\n"
         f"$14.49\n\n"
         f"Arriving {d['delivery_str']}\n"
-        f"Order Total: $47.48"
-        + AMAZON_FOOTER
+        f"Order Total: $47.48" + AMAZON_FOOTER
     )
 
     return {
         "id": _seq_id("edge-amzsupp", seq),
         "from_address": "auto-confirm@amazon.com",
-        "subject": f"Your Amazon.com order of Garden of Life...",
+        "subject": "Your Amazon.com order of Garden of Life...",
         "body": body,
         "body_html": None,
         # Classifier prompt says supplements/vitamins are perishable = not returnable
@@ -2307,8 +2353,7 @@ def whole_foods_order(seq: int) -> dict:
         "Subtotal: $48.73\n"
         "Delivery: Free (Prime)\n"
         "Total: $52.15\n\n"
-        "Whole Foods Market | An Amazon company"
-        + AMAZON_FOOTER
+        "Whole Foods Market | An Amazon company" + AMAZON_FOOTER
     )
 
     return {
@@ -2318,8 +2363,7 @@ def whole_foods_order(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_reject("amazon.com"),
-        "tags": ["amazon", "edge_case", "grocery", "whole_foods", "perishable",
-                 "should_reject"],
+        "tags": ["amazon", "edge_case", "grocery", "whole_foods", "perishable", "should_reject"],
     }
 
 
@@ -2334,8 +2378,7 @@ def target_grocery(seq: int) -> dict:
         "Coca-Cola, 12-pack cans\n\n"
         "Delivery window: 4:00 PM - 5:00 PM\n"
         "Subtotal: $24.67\n"
-        "Same Day Delivery fee: $9.99"
-        + TARGET_FOOTER
+        "Same Day Delivery fee: $9.99" + TARGET_FOOTER
     )
 
     return {
@@ -2410,8 +2453,7 @@ def walmart_grocery(seq: int) -> dict:
         "Lay's Classic Potato Chips, 10 oz — $4.98\n"
         "Wonder Classic White Bread — $3.12\n\n"
         "Subtotal: $20.02\n\n"
-        "We'll text you when your order is ready."
-        + GENERIC_FOOTER
+        "We'll text you when your order is ready." + GENERIC_FOOTER
     )
 
     return {
@@ -2428,6 +2470,7 @@ def walmart_grocery(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # More blocklisted domain rejections (REJECT)
 # ---------------------------------------------------------------------------
+
 
 def airbnb_booking(seq: int) -> dict:
     body = (
@@ -2579,6 +2622,7 @@ def chipotle_order(seq: int) -> dict:
 # Tricky edge cases (REJECT)
 # ---------------------------------------------------------------------------
 
+
 def asurion_warranty(seq: int) -> dict:
     """Extended warranty — from a warranty service, not a physical product."""
     body = (
@@ -2617,8 +2661,7 @@ def amazon_kindle_ebook(seq: int) -> dict:
         f"$13.99\n\n"
         f"Your book is ready to read. Open the Kindle app or go to:\n"
         f"https://read.amazon.com\n\n"
-        f"This is a digital item. It has been added to your Kindle library."
-        + AMAZON_FOOTER
+        f"This is a digital item. It has been added to your Kindle library." + AMAZON_FOOTER
     )
 
     return {
@@ -2672,8 +2715,7 @@ def return_approved_email(seq: int) -> dict:
         "Please ship the item within 7 days.\n"
         "Your refund of $130.00 will be processed within 3-5 business days "
         "after we receive the item.\n\n"
-        "Need help? Contact us at amazon.com/help"
-        + AMAZON_FOOTER
+        "Need help? Contact us at amazon.com/help" + AMAZON_FOOTER
     )
 
     return {
@@ -2698,8 +2740,7 @@ def order_address_change(seq: int) -> dict:
         "456 Broadway, Apt 7B\n"
         "New York, NY 10013\n\n"
         "Estimated delivery: January 20, 2026\n\n"
-        "If you didn't make this change, please contact us immediately."
-        + AMAZON_FOOTER
+        "If you didn't make this change, please contact us immediately." + AMAZON_FOOTER
     )
 
     return {
@@ -2716,14 +2757,13 @@ def order_address_change(seq: int) -> dict:
 def amazon_prime_video(seq: int) -> dict:
     """Digital rental from Amazon — same domain, digital content."""
     body = (
-        f"Thank you for renting with Prime Video.\n\n"
-        f"Dune: Part Two (2024)\n"
-        f"Rental: $5.99\n\n"
-        f"You have 30 days to start watching and 48 hours to finish "
-        f"once you start.\n\n"
-        f"Watch now: primevideo.com\n\n"
-        f"This is a digital rental. No physical item will be shipped."
-        + AMAZON_FOOTER
+        "Thank you for renting with Prime Video.\n\n"
+        "Dune: Part Two (2024)\n"
+        "Rental: $5.99\n\n"
+        "You have 30 days to start watching and 48 hours to finish "
+        "once you start.\n\n"
+        "Watch now: primevideo.com\n\n"
+        "This is a digital rental. No physical item will be shipped." + AMAZON_FOOTER
     )
 
     return {
@@ -2744,7 +2784,7 @@ def poshmark_purchase(seq: int) -> dict:
     body = (
         f"Congratulations on your purchase!\n\n"
         f"Order #PM-5678901234\n\n"
-        f"Lululemon Align High-Rise Pant 25\" - Black - Size 6\n"
+        f'Lululemon Align High-Rise Pant 25" - Black - Size 6\n'
         f"$48.00\n\n"
         f"Seller: @fashionista_nyc\n"
         f"Condition: Like New\n\n"
@@ -2763,14 +2803,22 @@ def poshmark_purchase(seq: int) -> dict:
         "body_html": None,
         # Poshmark has short return policy; pipeline uses default 30 days
         "expected": _expect_extract("poshmark.com", "PM-5678901234", return_days=30),
-        "tags": ["poshmark", "marketplace", "secondhand", "order_confirmation",
-                 "with_order_number", "heuristic_path", "realistic"],
+        "tags": [
+            "poshmark",
+            "marketplace",
+            "secondhand",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
 # ---------------------------------------------------------------------------
 # 5 more targeted cases
 # ---------------------------------------------------------------------------
+
 
 def amazon_third_party_seller(seq: int) -> dict:
     """Amazon 3P seller — 'Sold by XYZ, Fulfilled by Amazon' pattern."""
@@ -2786,8 +2834,7 @@ def amazon_third_party_seller(seq: int) -> dict:
         f"Fulfilled by Amazon\n"
         f"$15.99\n\n"
         f"Arriving {d['delivery_str']}\n\n"
-        f"Order Total: $17.03"
-        + AMAZON_FOOTER
+        f"Order Total: $17.03" + AMAZON_FOOTER
     )
 
     return {
@@ -2797,8 +2844,13 @@ def amazon_third_party_seller(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("amazon.com", order_num, return_days=30),
-        "tags": ["amazon", "third_party_seller", "order_confirmation",
-                 "with_order_number", "realistic"],
+        "tags": [
+            "amazon",
+            "third_party_seller",
+            "order_confirmation",
+            "with_order_number",
+            "realistic",
+        ],
     }
 
 
@@ -2826,8 +2878,15 @@ def back_market_refurbished(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("backmarket.com", "BM-789012345", return_days=30),
-        "tags": ["backmarket", "refurbished", "marketplace", "order_confirmation",
-                 "with_order_number", "heuristic_path", "realistic"],
+        "tags": [
+            "backmarket",
+            "refurbished",
+            "marketplace",
+            "order_confirmation",
+            "with_order_number",
+            "heuristic_path",
+            "realistic",
+        ],
     }
 
 
@@ -2894,13 +2953,12 @@ def costco_electronics(seq: int) -> dict:
         f"Thank you for your Costco.com order.\n\n"
         f"Order #: {order_num}\n"
         f"Date: {d['order_str']}\n\n"
-        f"Samsung 75\" Class QN85D Neo QLED 4K Smart TV\n"
+        f'Samsung 75" Class QN85D Neo QLED 4K Smart TV\n'
         f"$1,599.99\n\n"
         f"Shipping: White Glove Delivery & Setup\n"
         f"Estimated Delivery: {d['delivery_str']}\n\n"
         f"Electronics have a 90-day return policy.\n"
-        f"Costco.com | Member Services: 1-800-955-2292"
-        + GENERIC_FOOTER
+        f"Costco.com | Member Services: 1-800-955-2292" + GENERIC_FOOTER
     )
 
     return {
@@ -2910,8 +2968,14 @@ def costco_electronics(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_extract("costco.com", order_num, return_days=90),
-        "tags": ["costco", "order_confirmation", "electronics", "with_order_number",
-                 "large_item", "realistic"],
+        "tags": [
+            "costco",
+            "order_confirmation",
+            "electronics",
+            "with_order_number",
+            "large_item",
+            "realistic",
+        ],
     }
 
 
@@ -2923,6 +2987,7 @@ def costco_electronics(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Appointments & local services (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def barber_appointment(seq: int) -> dict:
     body = (
@@ -3070,6 +3135,7 @@ def house_cleaning(seq: int) -> dict:
 # Digital subscriptions & AI/SaaS renewals (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def claude_pro_renewal(seq: int) -> dict:
     """Anthropic/Claude subscription — in the blocklist."""
     body = (
@@ -3213,14 +3279,14 @@ def icloud_storage(seq: int) -> dict:
         "body": body,
         "body_html": None,
         "expected": _expect_reject("apple.com"),
-        "tags": ["edge_case", "subscription", "cloud_storage", "blocklisted",
-                 "should_reject"],
+        "tags": ["edge_case", "subscription", "cloud_storage", "blocklisted", "should_reject"],
     }
 
 
 # ---------------------------------------------------------------------------
 # Cloud/hosting/developer services (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def aws_bill(seq: int) -> dict:
     body = (
@@ -3305,6 +3371,7 @@ def domain_renewal(seq: int) -> dict:
 # Online education & courses (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def coursera_enrollment(seq: int) -> dict:
     body = (
         "You're enrolled!\n\n"
@@ -3359,6 +3426,7 @@ def masterclass_sub(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Fitness & wellness (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def classpass_credits(seq: int) -> dict:
     body = (
@@ -3416,6 +3484,7 @@ def peloton_membership(seq: int) -> dict:
 # Professional & financial services (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def turbotax_purchase(seq: int) -> dict:
     """TurboTax — digital software, no physical product."""
     body = (
@@ -3470,6 +3539,7 @@ def lemonade_insurance(seq: int) -> dict:
 # ---------------------------------------------------------------------------
 # Car & transit services (should REJECT)
 # ---------------------------------------------------------------------------
+
 
 def spothero_parking(seq: int) -> dict:
     body = (
@@ -3526,6 +3596,7 @@ def car_wash_receipt(seq: int) -> dict:
 # App store & gaming purchases (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def apple_app_store(seq: int) -> dict:
     """App Store purchase — from apple.com (blocklisted) but also digital."""
     body = (
@@ -3580,6 +3651,7 @@ def google_play(seq: int) -> dict:
 # VPN & security tools (should REJECT)
 # ---------------------------------------------------------------------------
 
+
 def vpn_subscription(seq: int) -> dict:
     body = (
         "Subscription renewed\n\n"
@@ -3610,6 +3682,7 @@ def vpn_subscription(seq: int) -> dict:
 # Case generation
 # ---------------------------------------------------------------------------
 
+
 def generate_cases() -> list[dict]:
     """Generate all synthetic email cases."""
     cases: list[dict] = []
@@ -3618,196 +3691,316 @@ def generate_cases() -> list[dict]:
     # ===== TIER 1: Realistic merchant emails (core pipeline test) =====
 
     # Amazon — most common, test all email types
-    cases.append(amazon_order_realistic(seq)); seq += 1
-    cases.append(amazon_shipped_realistic(seq)); seq += 1
-    cases.append(amazon_delivered_realistic(seq)); seq += 1
-    cases.append(amazon_multi_item(seq)); seq += 1
-    cases.append(amazon_no_order_number(seq)); seq += 1
+    cases.append(amazon_order_realistic(seq))
+    seq += 1
+    cases.append(amazon_shipped_realistic(seq))
+    seq += 1
+    cases.append(amazon_delivered_realistic(seq))
+    seq += 1
+    cases.append(amazon_multi_item(seq))
+    seq += 1
+    cases.append(amazon_no_order_number(seq))
+    seq += 1
 
     # Other major merchants
-    cases.append(target_order(seq)); seq += 1
-    cases.append(target_shipped(seq)); seq += 1
-    cases.append(bestbuy_html_order(seq)); seq += 1
-    cases.append(nike_order(seq)); seq += 1
-    cases.append(nordstrom_order(seq)); seq += 1
-    cases.append(etsy_order(seq)); seq += 1
-    cases.append(apple_order(seq)); seq += 1
-    cases.append(zappos_order(seq)); seq += 1
-    cases.append(walmart_order(seq)); seq += 1
-    cases.append(allbirds_order(seq)); seq += 1
+    cases.append(target_order(seq))
+    seq += 1
+    cases.append(target_shipped(seq))
+    seq += 1
+    cases.append(bestbuy_html_order(seq))
+    seq += 1
+    cases.append(nike_order(seq))
+    seq += 1
+    cases.append(nordstrom_order(seq))
+    seq += 1
+    cases.append(etsy_order(seq))
+    seq += 1
+    cases.append(apple_order(seq))
+    seq += 1
+    cases.append(zappos_order(seq))
+    seq += 1
+    cases.append(walmart_order(seq))
+    seq += 1
+    cases.append(allbirds_order(seq))
+    seq += 1
 
     # ===== TIER 2: Variations =====
 
     # Explicit return dates
-    cases.append(explicit_return_date("nike", seq)); seq += 1
-    cases.append(explicit_return_date("amazon", seq)); seq += 1
+    cases.append(explicit_return_date("nike", seq))
+    seq += 1
+    cases.append(explicit_return_date("amazon", seq))
+    seq += 1
 
     # Unknown merchants (heuristic filter path)
-    cases.append(unknown_merchant_order(seq)); seq += 1
-    cases.append(unknown_merchant_shopify(seq)); seq += 1
+    cases.append(unknown_merchant_order(seq))
+    seq += 1
+    cases.append(unknown_merchant_shopify(seq))
+    seq += 1
 
     # International
-    cases.append(international_merchant(seq)); seq += 1
+    cases.append(international_merchant(seq))
+    seq += 1
 
     # ===== TIER 3: Edge cases — should REJECT =====
 
     # Newsletter/promo from known retailer domains (tricky — domain matches)
-    cases.append(newsletter_from_retailer("amazon", seq)); seq += 1
-    cases.append(newsletter_from_retailer("target", seq)); seq += 1
-    cases.append(newsletter_from_retailer("nike", seq)); seq += 1
+    cases.append(newsletter_from_retailer("amazon", seq))
+    seq += 1
+    cases.append(newsletter_from_retailer("target", seq))
+    seq += 1
+    cases.append(newsletter_from_retailer("nike", seq))
+    seq += 1
 
     # Review / survey requests from retailers
-    cases.append(review_request("amazon", seq)); seq += 1
-    cases.append(review_request("target", seq)); seq += 1
+    cases.append(review_request("amazon", seq))
+    seq += 1
+    cases.append(review_request("target", seq))
+    seq += 1
 
     # Password reset from retailer (false positive risk)
-    cases.append(password_reset_from_retailer(seq)); seq += 1
+    cases.append(password_reset_from_retailer(seq))
+    seq += 1
 
     # Gift card (digital, non-returnable)
-    cases.append(gift_card_purchase(seq)); seq += 1
+    cases.append(gift_card_purchase(seq))
+    seq += 1
 
     # Blocklisted services
-    cases.append(subscription_netflix(seq)); seq += 1
-    cases.append(subscription_spotify(seq)); seq += 1
-    cases.append(digital_purchase_steam(seq)); seq += 1
-    cases.append(ride_receipt_uber(seq)); seq += 1
-    cases.append(food_delivery_doordash(seq)); seq += 1
-    cases.append(venmo_payment(seq)); seq += 1
-    cases.append(travel_booking(seq)); seq += 1
-    cases.append(event_ticket(seq)); seq += 1
+    cases.append(subscription_netflix(seq))
+    seq += 1
+    cases.append(subscription_spotify(seq))
+    seq += 1
+    cases.append(digital_purchase_steam(seq))
+    seq += 1
+    cases.append(ride_receipt_uber(seq))
+    seq += 1
+    cases.append(food_delivery_doordash(seq))
+    seq += 1
+    cases.append(venmo_payment(seq))
+    seq += 1
+    cases.append(travel_booking(seq))
+    seq += 1
+    cases.append(event_ticket(seq))
+    seq += 1
 
     # Cancellation / refund (from known domain, but not a new purchase)
-    cases.append(cancellation_email(seq)); seq += 1
-    cases.append(refund_confirmation(seq)); seq += 1
+    cases.append(cancellation_email(seq))
+    seq += 1
+    cases.append(refund_confirmation(seq))
+    seq += 1
 
     # Carrier notification (UPS, not a retailer)
-    cases.append(carrier_notification(seq)); seq += 1
+    cases.append(carrier_notification(seq))
+    seq += 1
 
     # Grocery / perishable
-    cases.append(grocery_amazon_fresh(seq)); seq += 1
+    cases.append(grocery_amazon_fresh(seq))
+    seq += 1
 
     # Marketing disguised as order
-    cases.append(marketing_disguised_as_order(seq)); seq += 1
-    cases.append(price_drop_alert(seq)); seq += 1
+    cases.append(marketing_disguised_as_order(seq))
+    seq += 1
+    cases.append(price_drop_alert(seq))
+    seq += 1
 
     # Minimal / boilerplate body
-    cases.append(minimal_order_email(seq)); seq += 1
-    cases.append(body_is_just_boilerplate("amazon", seq)); seq += 1
-    cases.append(body_is_just_boilerplate("target", seq)); seq += 1
+    cases.append(minimal_order_email(seq))
+    seq += 1
+    cases.append(body_is_just_boilerplate("amazon", seq))
+    seq += 1
+    cases.append(body_is_just_boilerplate("target", seq))
+    seq += 1
 
     # Narvar shipping service
-    cases.append(narvar_shipping(seq)); seq += 1
+    cases.append(narvar_shipping(seq))
+    seq += 1
 
     # ===== BATCH 2: 50 additional cases =====
 
     # --- New merchants from merchant_rules.yaml (13 cases) ---
-    cases.append(gap_order(seq)); seq += 1
-    cases.append(oldnavy_order(seq)); seq += 1
-    cases.append(jcrew_order(seq)); seq += 1
-    cases.append(athleta_order(seq)); seq += 1
-    cases.append(uniqlo_order(seq)); seq += 1
-    cases.append(zara_order(seq)); seq += 1
-    cases.append(hm_order(seq)); seq += 1
-    cases.append(adidas_order(seq)); seq += 1
-    cases.append(ikea_order(seq)); seq += 1
-    cases.append(wayfair_order(seq)); seq += 1
-    cases.append(costco_order(seq)); seq += 1
-    cases.append(ebay_purchase(seq)); seq += 1
-    cases.append(poshmark_purchase(seq)); seq += 1
+    cases.append(gap_order(seq))
+    seq += 1
+    cases.append(oldnavy_order(seq))
+    seq += 1
+    cases.append(jcrew_order(seq))
+    seq += 1
+    cases.append(athleta_order(seq))
+    seq += 1
+    cases.append(uniqlo_order(seq))
+    seq += 1
+    cases.append(zara_order(seq))
+    seq += 1
+    cases.append(hm_order(seq))
+    seq += 1
+    cases.append(adidas_order(seq))
+    seq += 1
+    cases.append(ikea_order(seq))
+    seq += 1
+    cases.append(wayfair_order(seq))
+    seq += 1
+    cases.append(costco_order(seq))
+    seq += 1
+    cases.append(ebay_purchase(seq))
+    seq += 1
+    cases.append(poshmark_purchase(seq))
+    seq += 1
 
     # --- More email type variations (5 cases) ---
-    cases.append(target_store_pickup(seq)); seq += 1
-    cases.append(nordstrom_shipped(seq)); seq += 1
-    cases.append(walmart_delivered(seq)); seq += 1
-    cases.append(amazon_preorder(seq)); seq += 1
-    cases.append(subscription_box_physical(seq)); seq += 1
+    cases.append(target_store_pickup(seq))
+    seq += 1
+    cases.append(nordstrom_shipped(seq))
+    seq += 1
+    cases.append(walmart_delivered(seq))
+    seq += 1
+    cases.append(amazon_preorder(seq))
+    seq += 1
+    cases.append(subscription_box_physical(seq))
+    seq += 1
 
     # --- Non-purchase from known retail domains (8 cases) ---
-    cases.append(amazon_security_alert(seq)); seq += 1
-    cases.append(target_circle_rewards(seq)); seq += 1
-    cases.append(nike_membership_welcome(seq)); seq += 1
-    cases.append(amazon_shipping_delay(seq)); seq += 1
-    cases.append(walmart_savings_alert(seq)); seq += 1
-    cases.append(nordstrom_sale_email(seq)); seq += 1
-    cases.append(amazon_return_reminder(seq)); seq += 1
-    cases.append(amazon_wishlist_notification(seq)); seq += 1
+    cases.append(amazon_security_alert(seq))
+    seq += 1
+    cases.append(target_circle_rewards(seq))
+    seq += 1
+    cases.append(nike_membership_welcome(seq))
+    seq += 1
+    cases.append(amazon_shipping_delay(seq))
+    seq += 1
+    cases.append(walmart_savings_alert(seq))
+    seq += 1
+    cases.append(nordstrom_sale_email(seq))
+    seq += 1
+    cases.append(amazon_return_reminder(seq))
+    seq += 1
+    cases.append(amazon_wishlist_notification(seq))
+    seq += 1
 
     # --- Grocery/perishable from allowed domains (7 cases) ---
-    cases.append(hellofresh_meal_kit(seq)); seq += 1
-    cases.append(amazon_supplements(seq)); seq += 1
-    cases.append(whole_foods_order(seq)); seq += 1
-    cases.append(target_grocery(seq)); seq += 1
-    cases.append(flowers_1800(seq)); seq += 1
-    cases.append(instacart_grocery(seq)); seq += 1
-    cases.append(walmart_grocery(seq)); seq += 1
+    cases.append(hellofresh_meal_kit(seq))
+    seq += 1
+    cases.append(amazon_supplements(seq))
+    seq += 1
+    cases.append(whole_foods_order(seq))
+    seq += 1
+    cases.append(target_grocery(seq))
+    seq += 1
+    cases.append(flowers_1800(seq))
+    seq += 1
+    cases.append(instacart_grocery(seq))
+    seq += 1
+    cases.append(walmart_grocery(seq))
+    seq += 1
 
     # --- More blocklisted domain rejections (6 cases) ---
-    cases.append(airbnb_booking(seq)); seq += 1
-    cases.append(starbucks_mobile_order(seq)); seq += 1
-    cases.append(adobe_subscription(seq)); seq += 1
-    cases.append(kickstarter_backed(seq)); seq += 1
-    cases.append(gofundme_donation(seq)); seq += 1
-    cases.append(chipotle_order(seq)); seq += 1
+    cases.append(airbnb_booking(seq))
+    seq += 1
+    cases.append(starbucks_mobile_order(seq))
+    seq += 1
+    cases.append(adobe_subscription(seq))
+    seq += 1
+    cases.append(kickstarter_backed(seq))
+    seq += 1
+    cases.append(gofundme_donation(seq))
+    seq += 1
+    cases.append(chipotle_order(seq))
+    seq += 1
 
     # --- Tricky edge cases (7 cases) ---
-    cases.append(asurion_warranty(seq)); seq += 1
-    cases.append(amazon_kindle_ebook(seq)); seq += 1
-    cases.append(fedex_carrier(seq)); seq += 1
-    cases.append(return_approved_email(seq)); seq += 1
-    cases.append(order_address_change(seq)); seq += 1
-    cases.append(amazon_prime_video(seq)); seq += 1
+    cases.append(asurion_warranty(seq))
+    seq += 1
+    cases.append(amazon_kindle_ebook(seq))
+    seq += 1
+    cases.append(fedex_carrier(seq))
+    seq += 1
+    cases.append(return_approved_email(seq))
+    seq += 1
+    cases.append(order_address_change(seq))
+    seq += 1
+    cases.append(amazon_prime_video(seq))
+    seq += 1
 
     # --- 5 more targeted cases to reach 50 new ---
-    cases.append(amazon_third_party_seller(seq)); seq += 1
-    cases.append(back_market_refurbished(seq)); seq += 1
-    cases.append(usps_carrier(seq)); seq += 1
-    cases.append(square_instore_receipt(seq)); seq += 1
-    cases.append(costco_electronics(seq)); seq += 1
+    cases.append(amazon_third_party_seller(seq))
+    seq += 1
+    cases.append(back_market_refurbished(seq))
+    seq += 1
+    cases.append(usps_carrier(seq))
+    seq += 1
+    cases.append(square_instore_receipt(seq))
+    seq += 1
+    cases.append(costco_electronics(seq))
+    seq += 1
 
     # ===== BATCH 3: Services, appointments, digital subscriptions =====
 
     # --- Appointments & local services (5 cases) ---
-    cases.append(barber_appointment(seq)); seq += 1
-    cases.append(dentist_appointment(seq)); seq += 1
-    cases.append(auto_repair_receipt(seq)); seq += 1
-    cases.append(dog_grooming(seq)); seq += 1
-    cases.append(house_cleaning(seq)); seq += 1
+    cases.append(barber_appointment(seq))
+    seq += 1
+    cases.append(dentist_appointment(seq))
+    seq += 1
+    cases.append(auto_repair_receipt(seq))
+    seq += 1
+    cases.append(dog_grooming(seq))
+    seq += 1
+    cases.append(house_cleaning(seq))
+    seq += 1
 
     # --- Digital subscriptions & AI/SaaS (6 cases) ---
-    cases.append(claude_pro_renewal(seq)); seq += 1
-    cases.append(chatgpt_plus_renewal(seq)); seq += 1
-    cases.append(github_copilot(seq)); seq += 1
-    cases.append(onepassword_renewal(seq)); seq += 1
-    cases.append(notion_workspace(seq)); seq += 1
-    cases.append(icloud_storage(seq)); seq += 1
+    cases.append(claude_pro_renewal(seq))
+    seq += 1
+    cases.append(chatgpt_plus_renewal(seq))
+    seq += 1
+    cases.append(github_copilot(seq))
+    seq += 1
+    cases.append(onepassword_renewal(seq))
+    seq += 1
+    cases.append(notion_workspace(seq))
+    seq += 1
+    cases.append(icloud_storage(seq))
+    seq += 1
 
     # --- Cloud/hosting/developer (3 cases) ---
-    cases.append(aws_bill(seq)); seq += 1
-    cases.append(vercel_hosting(seq)); seq += 1
-    cases.append(domain_renewal(seq)); seq += 1
+    cases.append(aws_bill(seq))
+    seq += 1
+    cases.append(vercel_hosting(seq))
+    seq += 1
+    cases.append(domain_renewal(seq))
+    seq += 1
 
     # --- Online education (2 cases) ---
-    cases.append(coursera_enrollment(seq)); seq += 1
-    cases.append(masterclass_sub(seq)); seq += 1
+    cases.append(coursera_enrollment(seq))
+    seq += 1
+    cases.append(masterclass_sub(seq))
+    seq += 1
 
     # --- Fitness & wellness (2 cases) ---
-    cases.append(classpass_credits(seq)); seq += 1
-    cases.append(peloton_membership(seq)); seq += 1
+    cases.append(classpass_credits(seq))
+    seq += 1
+    cases.append(peloton_membership(seq))
+    seq += 1
 
     # --- Professional & financial (2 cases) ---
-    cases.append(turbotax_purchase(seq)); seq += 1
-    cases.append(lemonade_insurance(seq)); seq += 1
+    cases.append(turbotax_purchase(seq))
+    seq += 1
+    cases.append(lemonade_insurance(seq))
+    seq += 1
 
     # --- Car & transit (2 cases) ---
-    cases.append(spothero_parking(seq)); seq += 1
-    cases.append(car_wash_receipt(seq)); seq += 1
+    cases.append(spothero_parking(seq))
+    seq += 1
+    cases.append(car_wash_receipt(seq))
+    seq += 1
 
     # --- App store & gaming (2 cases) ---
-    cases.append(apple_app_store(seq)); seq += 1
-    cases.append(google_play(seq)); seq += 1
+    cases.append(apple_app_store(seq))
+    seq += 1
+    cases.append(google_play(seq))
+    seq += 1
 
     # --- VPN & security (1 case) ---
-    cases.append(vpn_subscription(seq)); seq += 1
+    cases.append(vpn_subscription(seq))
+    seq += 1
 
     return cases
 
@@ -3837,7 +4030,9 @@ def main():
     print(f"Generated {len(cases)} cases -> {OUTPUT_FILE}")
     print(f"  Expected extractions: {extract}")
     print(f"  Expected rejections:  {reject}")
-    print(f"  Top tags: {', '.join(f'{t}({n})' for t, n in sorted(tags.items(), key=lambda x: -x[1])[:8])}")
+    print(
+        f"  Top tags: {', '.join(f'{t}({n})' for t, n in sorted(tags.items(), key=lambda x: -x[1])[:8])}"
+    )
 
 
 if __name__ == "__main__":

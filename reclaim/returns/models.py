@@ -8,7 +8,7 @@ and associated metadata extracted from emails.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -18,7 +18,7 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-class ReturnStatus(str, Enum):
+class ReturnStatus(StrEnum):
     """Status of a return card in the tracking lifecycle."""
 
     ACTIVE = "active"  # Return window open, not expiring soon
@@ -28,7 +28,7 @@ class ReturnStatus(str, Enum):
     DISMISSED = "dismissed"  # User dismissed (doesn't want to track)
 
 
-class ReturnConfidence(str, Enum):
+class ReturnConfidence(StrEnum):
     """Confidence level for return-by date."""
 
     EXACT = "exact"  # Explicit return-by date found in email
@@ -156,40 +156,3 @@ class ReturnCard(BaseModel):
         if days <= threshold_days:
             return ReturnStatus.EXPIRING_SOON
         return ReturnStatus.ACTIVE
-
-
-
-class ReturnCardCreate(BaseModel):
-    """Input model for creating a new ReturnCard (without id/timestamps)."""
-
-    model_config = ConfigDict(use_enum_values=True)
-
-    user_id: str
-    merchant: str
-    merchant_domain: str = ""
-    item_summary: str
-    confidence: ReturnConfidence = ReturnConfidence.UNKNOWN
-    source_email_ids: list[str] = Field(default_factory=list)
-
-    # Optional
-    order_number: str | None = None
-    tracking_number: str | None = None
-    amount: float | None = None
-    currency: str = "USD"
-    order_date: datetime | None = None
-    delivery_date: datetime | None = None
-    return_by_date: datetime | None = None
-    return_portal_link: str | None = None
-    shipping_tracking_link: str | None = None
-    evidence_snippet: str | None = None
-
-
-class ReturnCardUpdate(BaseModel):
-    """Input model for updating a ReturnCard (all fields optional)."""
-
-    model_config = ConfigDict(use_enum_values=True)
-
-    status: ReturnStatus | None = None
-    notes: str | None = None
-    return_by_date: datetime | None = None
-    return_portal_link: str | None = None
