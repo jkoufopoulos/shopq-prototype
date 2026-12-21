@@ -6,6 +6,7 @@ and returns structured JSON. No database writes, no user data stored.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime
 from typing import Any
@@ -169,7 +170,10 @@ async def extract_emails(
         logger.info("Extracting batch of %d emails for user %s", len(emails), user_id)
 
         extractor = ReturnableReceiptExtractor()
-        results = extractor.process_email_batch(user_id, emails)
+        loop = asyncio.get_running_loop()
+        results = await loop.run_in_executor(
+            None, extractor.process_email_batch, user_id, emails
+        )
 
         # Build response
         stats = ExtractStats(
