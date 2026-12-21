@@ -210,7 +210,7 @@ merchants:
     days: 30
     anchor: order
     return_url: "https://www.talbots.com/returns/returns.html"
-    notes: "Window shortened from 60 to 30 days effective 7/21/2026, anchored to purchase/shipment date. Holiday items (11/9-12/24) returnable through 1/31. Some cached sources may still show 60 days."
+    notes: "Re-verified: 30 days confirmed current (shortened from 60 effective 7/21/2026 -- well past that cutover as of this writing). Holiday items (11/9-12/24) returnable through 1/31."
 
   chicos.com:
     days: 60
@@ -222,13 +222,13 @@ merchants:
     days: 60
     anchor: order
     return_url: "https://www.whbm.com/customer-service/return-policy"
-    notes: "Same parent (Chico's FAS) as Chico's. $7 handling fee for mail returns (waived for rewards members)."
+    notes: "Re-verified: 60 days from purchase confirmed. Same parent (Chico's FAS) as Chico's."
 
   aritzia.com:
     days: 30
     anchor: order
     return_url: "https://www.aritzia.com/us/en/returns"
-    notes: "Clock starts at ship date: full refund within 14 days of shipping, store credit only days 15-30. In-store purchases get only 14 days for refund."
+    notes: "Re-verified: clock starts at ship date, confirmed. Full refund within 14 days of shipping; merchandise credit only days 15-30 (sale items are merchandise-credit-only regardless of window, 50%+ discounted items final sale)."
 
   thereformation.com:
     days: 30
@@ -240,20 +240,20 @@ merchants:
     days: 30
     anchor: order
     return_url: "https://support.everlane.com/what-is-your-return-policy-H1fMnra0s"
-    notes: "30 days from ship date (not pure delivery or order placement - mapped to order as closest approximation). 45 days for international."
+    notes: "Re-verified: 30 days from ship date confirmed for US (mapped to order as closest schema fit). 45 days for international. Holiday orders (11/15-12/22/2026) returnable through 1/22/2027."
 
   jjill.com:
-    days: 60
+    days: 90
     anchor: order
     return_url: "https://www.jjill.com/returns"
-    notes: "Current policy (effective purchases on/after 3/15/2025) is 60 days from purchase/shipment date; prior policy was 90 days - some sources still cite the old figure."
+    notes: "Corrected after re-verification: 90 days is current, confirmed via two independent searches directly against jjill.com's own returns/FAQ pages (the original 60-day figure had the before/after backwards -- 60 is the outdated figure, not 90). One-time price-adjustment window for markdowns is a separate 14-day policy, not the return window."
 
   # Fashion - plus-size
   eloquii.com:
-    days: 60
+    days: 30
     anchor: order
     return_url: "https://www.eloquii.com/customerservice-help?subViewFolderId=returns_exchanges&subViewId=us_policy"
-    notes: "60 days from ship date per official help page; one aggregator claims 30 days - went with the more authoritative source. Exchanges unavailable for marketplace (Amazon/Walmart/Target) purchases."
+    notes: "Corrected after re-verification: 30 days from ship date for a REFUND (all sales final after that). The 60-day figure the original research found is real but is an exchange-only window, not a refund deadline -- using the refund deadline since that's the actionable one for return tracking. $10.99 processing fee on most refunds (waived for exchange/e-gift card). Bridal items only get 14 days from delivery."
 
   torrid.com:
     days: 60
@@ -438,7 +438,7 @@ merchants:
     days: 30
     anchor: order
     return_url: "https://www.elfcosmetics.com/pages/faqs"
-    notes: "Official FAQ says e.l.f. generally offers NO returns/exchanges, except shipping-damaged items (replaced) and a 30-day shade-match refund for specific complexion products only. Mostly non-returnable - treat the 30-day figure as narrow-case only, not a general policy."
+    notes: "Re-verified, confirmed accurate: e.l.f. generally offers NO returns/exchanges except shipping-damaged items (replaced) and a 30-day shade-match refund for specific complexion products only (Halo Glow Skin Tint, Camo Concealer, Flawless Finish Foundation, Flawless Concealer). Mostly non-returnable -- treat the 30-day figure as narrow-case only, not a general policy."
 
   kiehls.com:
     days: 30
@@ -450,7 +450,7 @@ merchants:
     days: 90
     anchor: order
     return_url: "https://www.lush.com/us/en_us/faq/usa-returns-and-refunds"
-    notes: "Official US page publishes no explicit day limit - exchanges described as open-ended with receipt. 90-day figure is a third-party estimate only, not confirmed on the official page. Low confidence."
+    notes: "Re-checked, still low confidence: the real lush.com US returns page (lush.com/us/en_us/faq/usa-returns-and-refunds) publishes no explicit day limit for exchanges. Search results are also polluted by several lookalike domains (lushget.us.com, lushbeaucy.us.com, lushbeautycare.com) that are NOT the official Lush Cosmetics site and show conflicting, possibly fabricated figures (14/30/90 days) -- do not trust those. 90 days kept as a conservative placeholder, not a verified figure."
 
   rarebeauty.com:
     days: 30
@@ -511,7 +511,7 @@ merchants:
     days: 30
     anchor: order
     return_url: "https://www.fossil.com/en-us/faqs.html"
-    notes: "30 days from purchase per most sources; could not confirm a dedicated official returns-policy URL (FAQ page used as proxy). Engraved/customized timepieces final sale."
+    notes: "Re-verified: 30 days from purchase confirmed, unworn with original packaging/accessories. Engraved/customized timepieces final sale."
 
   # Home / Decor (continued)
   potterybarn.com:
@@ -548,7 +548,7 @@ merchants:
     days: 120
     anchor: order
     return_url: "https://www.containerstore.com/help/index.html"
-    notes: "120 days from purchase with receipt; without receipt or after 120 days, merchandise credit at lowest recent price. Custom/installed Elfa and Preston spaces non-returnable. Dedicated policy URL unconfirmed - landing help page used instead."
+    notes: "Re-verified directly on containerstore.com: 120 days from purchase confirmed; without receipt or after 120 days, merchandise credit at lowest recent price instead. Custom/installed Elfa and Preston spaces non-returnable."
 
   worldmarket.com:
     days: 30
@@ -561,7 +561,7 @@ merchants:
     days: 90
     anchor: order
     return_url: "https://www.carters.com/customerservice/returns"
-    notes: "90 days from purchase for full refund; after that, merchandise credit/exchange only. Mail returns deduct a $6 fee. Holiday extension exists but exact cutoff date unconfirmed."
+    notes: "Re-verified: 90 days confirmed, no holiday extension exists (the standard 90-day window already covers holiday purchases -- the original note's assumption of an extension was wrong). Mail returns deduct a $6 fee."
 
   potterybarnkids.com:
     days: 30
@@ -682,13 +682,13 @@ merchants:
     days: 365
     anchor: order
     return_url: "https://www.rei.com/help/categories?a=Can-I-return-worn-or-used-gear---id--n7FE21UiSCyTKbTJrdWR7A"
-    notes: "Co-op members get 365 days from purchase (including gently used gear); non-members only 90 days. Outdoor electronics capped at 90 days regardless of membership. REI-OUTLET purchases: 30 days. Anchor (order vs delivery) not unambiguous - worth re-verifying."
+    notes: "Re-verified: purchase-date anchor confirmed. Co-op members get 365 days from purchase (including gently used gear); non-members only 90 days. Outdoor electronics (GPS, activity monitors, cameras, bike trainers) capped at 90 days regardless of membership. Online Re/Supply used gear: 30 days, members only."
 
   patagonia.com:
     days: 60
     anchor: order
     return_url: "https://help.patagonia.com/s/article/Return-Policy"
-    notes: "'Ironclad Guarantee' technically has no hard deadline for genuine quality issues, but no-questions-asked refunds are only guaranteed within 60 days of purchase with tags/receipt. Using 60 days as the practical, actionable window rather than the unbounded guarantee - judgment call."
+    notes: "Re-verified: the 'Ironclad Guarantee' itself has no fixed deadline (covers performance defects for the product's functional life), but items in new condition with tags are treated like a standard 60-day refund window -- confirmed this is the right practical number to track, not the open-ended guarantee."
 
   # Default for unknown merchants
   _default:
