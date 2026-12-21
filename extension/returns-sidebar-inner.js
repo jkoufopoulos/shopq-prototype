@@ -549,7 +549,7 @@ function renderOrderCard(order, isReturned = false) {
           ${statusBadge || urgentBadge}
         </div>
         <div class="item-summary">${escapeHtml(order.item_summary)}</div>
-        <div class="progress-bar"><div class="progress-bar-fill ${barClass}" style="width:${barPercent}%"></div></div>
+        ${isSettled ? '' : `<div class="progress-bar"><div class="progress-bar-fill ${barClass}" style="width:${barPercent}%"></div></div>`}
         <div class="card-footer">
           <span class="return-date ${dateClass}">${dateText}</span>
           <div class="card-actions">${actionButtons}</div>
