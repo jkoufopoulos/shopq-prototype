@@ -364,7 +364,6 @@
     .progress-bar-fill.critical { background: var(--rc-status-critical-text); }
     .progress-bar-fill.expiring { background: var(--rc-status-warning-text); }
     .progress-bar-fill.safe { background: var(--rc-status-success-text); }
-    .progress-bar-fill.settled { background: var(--rc-text-tertiary); opacity: 0.5; }
 
     /* Urgent countdown label */
     .urgent-badge {
