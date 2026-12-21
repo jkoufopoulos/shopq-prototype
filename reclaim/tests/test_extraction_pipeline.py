@@ -271,6 +271,28 @@ class TestReturnFieldExtractor:
         assert return_by == explicit
         assert confidence == ReturnConfidence.EXACT
 
+    def test_extract_with_llm_prompt_uses_loaded_template(self, extractor, monkeypatch):
+        """_extract_with_llm()'s prompt should be built from the file-loaded
+        template, not a removed class constant."""
+        captured = {}
+
+        def fake_call_llm_with_retry(prompt, system_instruction=None, response_schema=None):
+            captured["prompt"] = prompt
+            captured["system_instruction"] = system_instruction
+            return '{"merchant_name": "Nike", "item_summary": "shoes"}'
+
+        monkeypatch.setattr(extractor, "_call_llm_with_retry", fake_call_llm_with_retry)
+
+        extractor._extract_with_llm(
+            from_address="orders@nike.com",
+            subject="Your order shipped",
+            body="Thanks for your order",
+        )
+
+        assert "Subject: Your order shipped" in captured["prompt"]
+        assert "From: orders@nike.com" in captured["prompt"]
+        assert "extract structured purchase details" in captured["system_instruction"]
+
 
 # =============================================================================
 # Full Pipeline Integration Tests

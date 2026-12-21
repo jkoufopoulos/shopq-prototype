@@ -26,6 +26,7 @@ from reclaim.config import (
     PIPELINE_ORDER_NUM_MAX_LEN,
     PIPELINE_ORDER_NUM_MIN_LEN,
 )
+from reclaim.llm.prompts import load_prompt
 from reclaim.observability.logging import get_logger
 from reclaim.observability.telemetry import counter, log_event
 from reclaim.returns.models import ReturnConfidence
@@ -129,52 +130,6 @@ EXTRACTOR_RESPONSE_SCHEMA = {
 }
 
 
-# System instruction — cached by Gemini, reduces per-call latency.
-EXTRACTOR_SYSTEM_INSTRUCTION = """You extract structured purchase details from order/shipping emails.
-
-## Fields to extract
-
-1. merchant_name: The retailer or store name (e.g., "Amazon", "Target", "Nike").
-2. item_summary: The actual product names purchased, comma-separated. Extract specific product names from the email body. Do not use generic phrases like "your package" or "some of the items". Include all items if multiple are listed. null if no specific product name can be found.
-3. order_number: Order or confirmation number. null if not visible in the email.
-4. amount: Total purchase amount as a number (no currency symbol). null if not stated.
-5. currency: Currency code. Default "USD" if not specified.
-6. order_date: Date the order was placed, YYYY-MM-DD format. null if not stated.
-7. delivery_date: Expected or actual delivery date, YYYY-MM-DD format. null if not stated.
-8. explicit_return_by: Return deadline date, YYYY-MM-DD format. Only if the email states a specific return-by date. null otherwise.
-9. return_window_days: Number of days for returns if mentioned (e.g., 30 for "30-day returns"). null if not stated.
-10. return_policy_quote: Verbatim quote from the email mentioning return policy. Copy the exact text. null if no return info exists.
-
-## Few-shot examples
-
-Email:
-Date this email was sent: 2025-01-10
-Subject: Your Nike.com Order Confirmation
-From: nikeonline@nike.com
-Body:
-Thanks for your order! Order #C02849371 placed on January 10, 2025.
-Nike Air Max 90 - Men's Size 10 - White/Black — $130.00
-Estimated delivery: January 16, 2025
-Free returns within 30 days of delivery. Start a return at nike.com/returns.
-
-Extraction:
-{"merchant_name": "Nike", "item_summary": "Nike Air Max 90 - Men's Size 10 - White/Black", "order_number": "C02849371", "amount": 130.00, "currency": "USD", "order_date": "2025-01-10", "delivery_date": "2025-01-16", "explicit_return_by": null, "return_window_days": 30, "return_policy_quote": "Free returns within 30 days of delivery."}
-
-Email:
-Date this email was sent: 2025-02-05
-Subject: Your package has been delivered
-From: delivery-notification@amazon.com
-Body:
-Your package was delivered today at 2:15 PM. It was left at your front door.
-Items in this shipment: 1 package
-
-Extraction:
-{"merchant_name": "Amazon", "item_summary": null, "order_number": null, "amount": null, "currency": "USD", "order_date": null, "delivery_date": "2025-02-05", "explicit_return_by": null, "return_window_days": null, "return_policy_quote": null}
-
-## Output format
-Extract all available fields. Use null for any field not found in the email."""
-
-
 class ReturnFieldExtractor:
     """
     Extract structured fields from returnable purchase emails.
@@ -206,13 +161,6 @@ class ReturnFieldExtractor:
     RETURN_PORTAL_PATTERNS = [
         r"(https?://[^\s]*(?:return|refund)[^\s]*)",
     ]
-
-    # User message template — only per-email data
-    EXTRACTION_PROMPT = """Date this email was sent: {today}
-Subject: {subject}
-From: {from_address}
-Body:
-{body}"""
 
     def __init__(self, merchant_rules: dict | None = None):
         """
@@ -446,7 +394,7 @@ Body:
         # Use the email's received date as "today" so the LLM correctly interprets
         # relative dates like "Delivered today" or "Arriving tomorrow"
         context_date = received_at or datetime.now()
-        prompt = self.EXTRACTION_PROMPT.format(
+        prompt = load_prompt("extractor", "user_template").format(
             today=context_date.strftime("%Y-%m-%d"),
             subject=self._sanitize(subject, 200),
             from_address=self._sanitize(from_address, 100),
@@ -456,7 +404,7 @@ Body:
         # Call LLM with retry, system instruction, and structured output
         response_text = self._call_llm_with_retry(
             prompt,
-            system_instruction=EXTRACTOR_SYSTEM_INSTRUCTION,
+            system_instruction=load_prompt("extractor", "system_instruction"),
             response_schema=EXTRACTOR_RESPONSE_SCHEMA,
         )
 
