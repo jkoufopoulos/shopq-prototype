@@ -41,6 +41,34 @@ they're discovered during development.
   spec above; wiring it into `classifier.py`/`field_extractor.py`'s actual
   `log_event(...)` calls is separate follow-up work.
 
+## Testing & eval infrastructure
+
+- **[ ] No CI exists at all** — no `.github/workflows/`, no scheduled job of
+  any kind. The `.env.example` "Quality Monitor Settings"
+  (`CHECK_INTERVAL_MINUTES`, `QUALITY_WEBHOOK_PORT`, etc.) describe a
+  monitor that was never built. Today's Gemini model retirement (Google
+  deprecated `gemini-2.0-flash-001` server-side — no code on our end
+  changed) went undetected until someone happened to poke at it by hand.
+  Two things worth doing here, either together or separately:
+  - A **scheduled** eval run (daily/weekly) hitting the real Gemini API
+    with a handful of synthetic cases, purely to catch *external*
+    breakage (model deprecations, API changes) independent of whether
+    anyone touched the code that day.
+  - A **pre-merge gate** that runs `tests/eval/` (once wired to the
+    baseline/diff comparison proposed in the connector/prompt spec above)
+    on any change touching prompts, model config, or the LLM connector.
+
+- **[ ] Multi-email order-lifecycle test coverage is thin** — the
+  2026-12-20 deadline-reanchor bug (fixed in `store.js`) lived in
+  client-side entity-resolution/merge logic that only manifests when the
+  *same real order* arrives as multiple emails across separate scan
+  batches over time. `tests/eval/`'s synthetic fixtures are single-email
+  and can't exercise this; the two regression tests added to
+  `store.test.js` cover only the one reanchor path. Worth generalizing
+  into a proper suite covering the other merge paths in `upsertOrder()`
+  (entity resolution across batches, terminal-status preservation,
+  source_email_ids accumulation).
+
 ## Stale documentation found along the way (not fixed, just noted)
 
 - `CLAUDE.md`'s "Single Database Principle" / SQLite section describes an
