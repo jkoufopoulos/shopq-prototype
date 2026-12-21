@@ -109,7 +109,7 @@ def test_record_llm_call_is_thread_safe_under_concurrent_calls():
 
 - [ ] **Step 2: Run to verify it is flaky/fails**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_budget.py -v`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_budget.py -v`
 
 Expected: FAILS, or passes inconsistently across repeated runs (a lost-update race is
 timing-dependent — if it passes once, run it 5-10 times in a loop to catch the race;
@@ -210,7 +210,7 @@ Replace with:
 - [ ] **Step 4: Run to verify it passes, repeatedly**
 
 Run (repeat 5-10 times to confirm the race is actually gone, not just not hit this
-time): `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_budget.py -v`
+time): `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_budget.py -v`
 
 Expected: PASS, consistently across repeated runs.
 
@@ -276,7 +276,7 @@ def test_counter_is_thread_safe_under_concurrent_increments():
 
 - [ ] **Step 2: Run to verify it is flaky/fails**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_telemetry.py -v`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_telemetry.py -v`
 
 Expected: FAILS, or passes inconsistently across repeated runs — same lost-update
 race as Task 1, this time on a plain `dict` instead of a `TTLCache`.
@@ -386,7 +386,7 @@ from typing import Any
 
 - [ ] **Step 4: Run to verify it passes, repeatedly**
 
-Run (repeat 5-10 times): `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_telemetry.py -v`
+Run (repeat 5-10 times): `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_telemetry.py -v`
 
 Expected: PASS, consistently.
 
@@ -451,7 +451,7 @@ def test_call_llm_records_latency_under_counter_prefix(monkeypatch):
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_retry.py -v`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_retry.py -v`
 
 Expected: FAIL — `stats["count"] == 0`, since nothing wraps the Gemini call in
 `time_block()` yet.
@@ -493,7 +493,7 @@ Replace with:
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_retry.py -v`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_llm_retry.py -v`
 
 Expected: PASS.
 
@@ -618,7 +618,7 @@ class TestBatchConcurrency:
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_extraction_pipeline.py::TestBatchConcurrency -v`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_extraction_pipeline.py::TestBatchConcurrency -v`
 
 Expected: FAIL on both — `AttributeError` (no `_process_one_email` to monkeypatch
 yet), or once that's stubbed in, failures on the order/concurrency assertions against
@@ -782,7 +782,7 @@ Replace with:
 - [ ] **Step 4: Run to verify everything passes**
 
 Run full file, repeated a few times to catch any residual flakiness:
-`cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_extraction_pipeline.py -v`
+`cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/test_extraction_pipeline.py -v`
 
 Expected: PASS — including the pre-existing `test_batch_with_mixed_emails` (confirms
 no behavior change for the existing regression case) and both new
@@ -853,7 +853,7 @@ Replace with:
 
 - [ ] **Step 2: Run the full backend test suite to confirm no regression**
 
-Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest -q`
+Run: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest -q`
 
 Expected: PASS, same pass count as before this task (this change has no new
 automated test of its own — see note below — so this step is purely a regression
@@ -889,6 +889,6 @@ concurrently while a large batch processes."
 
 ## Final verification
 
-- [ ] Run the full backend suite one more time: `cd /Users/justinkoufopoulos/Projects/shopq-prototype && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest -q` — expect all tests green, including the five new/modified files above.
+- [ ] Run the full backend suite one more time: `cd /Users/justinkoufopoulos/Projects/shopq-prototype/.worktrees/backend-llm-concurrency && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest -q` — expect all tests green, including the five new/modified files above.
 - [ ] Run it again 2-3 more times back to back to catch any residual thread-timing flakiness in the new concurrency tests before considering this done.
 - [ ] Manually run a real batch (150-500 synthetic/sanitized emails) through `/api/extract` with concurrency enabled, watching logs for `ResourceExhausted` (429) — if seen, lower `LLM_MAX_WORKERS` via env var, no code change needed. Compare before/after batch wall-clock time using the new `get_latency_stats("classifier.llm_call")`/`get_latency_stats("extractor.llm_call")` (Task 3) to confirm the concurrency change (Task 4) actually reduced total time, not just per-call latency.
