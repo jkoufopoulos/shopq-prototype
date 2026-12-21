@@ -682,3 +682,66 @@ describe('Scanner - scanPurchases per-cycle cap', () => {
     assertEqual(new Set(sentToBackend).size, 3, 'No message is sent to the backend more than once');
   });
 });
+
+describe('Scanner - large-inbox sizing broadcast', () => {
+  it('broadcasts a sizing phase with large=true when candidates exceed the per-cycle cap', async () => {
+    const messageIds = Array.from({ length: 5 }, (_, i) => `msg-${i}`);
+    const behaviors = {};
+    for (const id of messageIds) behaviors[id] = { metadataOk: true, fullOk: true };
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    const broadcasts = [];
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+      CONFIG: { ...require('../../modules/shared/config.js'), MAX_MESSAGES_PER_SCAN_CYCLE: 2, API_REQUEST_DELAY_MS: 0 },
+      refreshState: { gmailTabId: 'test-tab' },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => {}, get: async () => null },
+        tabs: {
+          get: async () => ({}),
+          sendMessage: async (tabId, message) => { broadcasts.push(message); },
+        },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await sc.scanPurchases({ window_days: 60, incremental: false });
+
+    const sizing = broadcasts.find((m) => m.phase === 'sizing');
+    assert(sizing, 'A sizing-phase broadcast was sent');
+    assertEqual(sizing.total, 5, 'Reports the true candidate count');
+    assertEqual(sizing.large, true, 'Flags large when total exceeds the per-cycle cap');
+  });
+
+  it('broadcasts large=false when candidates fit within the per-cycle cap', async () => {
+    const messageIds = ['msg-a'];
+    const behaviors = { 'msg-a': { metadataOk: true, fullOk: true } };
+    const fetchMock = makeScanFetchMock({ messageIds, behaviors });
+
+    const broadcasts = [];
+    const sc = loadModuleFunctions('modules/sync/scanner.js', {
+      fetch: fetchMock,
+      getAuthToken: async () => 'fake-token',
+      processEmailBatch: async () => ({ success: true, cards: [], stats: { cards_created: 0 } }),
+      refreshState: { gmailTabId: 'test-tab' },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => {}, get: async () => null },
+        tabs: {
+          get: async () => ({}),
+          sendMessage: async (tabId, message) => { broadcasts.push(message); },
+        },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await sc.scanPurchases({ window_days: 60, incremental: false });
+
+    const sizing = broadcasts.find((m) => m.phase === 'sizing');
+    assert(sizing, 'A sizing-phase broadcast was sent');
+    assertEqual(sizing.large, false, 'Does not flag large when total fits the default per-cycle cap (150)');
+  });
+});

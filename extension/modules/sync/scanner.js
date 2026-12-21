@@ -678,6 +678,15 @@ async function scanPurchases(options = {}) {
 
   console.log(SCANNER_LOG_PREFIX, 'TOTAL_UNIQUE', allMessageIds.size, 'messages');
 
+  // 'large' is a fact (candidate count vs. the per-cycle cap), not a time
+  // estimate — broadcast once, before any of the expensive per-email work
+  // below begins, so onboarding can show an honest notice immediately.
+  broadcastScanProgress({
+    phase: 'sizing',
+    total: allMessageIds.size,
+    large: allMessageIds.size > CONFIG.MAX_MESSAGES_PER_SCAN_CYCLE,
+  });
+
   const stats = {
     total: allMessageIds.size,
     processed: 0,
