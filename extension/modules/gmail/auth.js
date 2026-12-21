@@ -134,23 +134,6 @@ function getFreshToken(resolve, reject) {
 }
 
 /**
- * Revoke OAuth token (for logout)
- * @param {string} token - Token to revoke
- */
-async function revokeToken(token) {
-  return new Promise((resolve, reject) => {
-    chrome.identity.removeCachedAuthToken({ token }, () => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        console.log('✅ Token revoked');
-        resolve();
-      }
-    });
-  });
-}
-
-/**
  * Get the current user's info from Google
  * @param {string} token - OAuth token
  * @returns {Promise<{id: string, email: string, name: string, picture: string}>}
@@ -194,13 +177,6 @@ async function getAuthenticatedUserId() {
 
   console.log('✅ User authenticated:', userInfo.email);
   return userInfo.id;
-}
-
-/**
- * Clear cached user info (for logout)
- */
-async function clearUserCache() {
-  await chrome.storage.local.remove(['authenticatedUserId', 'userEmail', 'userName']);
 }
 
 // Functions are available globally when loaded via importScripts in service worker
