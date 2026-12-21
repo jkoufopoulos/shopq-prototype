@@ -71,12 +71,84 @@ they're discovered during development.
 
 ## Stale documentation found along the way (not fixed, just noted)
 
-- `CLAUDE.md`'s "Single Database Principle" / SQLite section describes an
+- [x] `CLAUDE.md`'s "Single Database Principle" / SQLite section described an
   architecture superseded by the stateless migration (commit `7ce3c6d`) —
   there is no `reclaim/data/reclaim.db` or `reclaim/infrastructure/database.py`
   anymore; the backend is stateless and the extension persists data
-  client-side. Worth a `CLAUDE.md` pass at some point.
+  client-side. Fixed 2026-12-20 — see `CLAUDE.md`'s Project Overview,
+  "Single Database Principle," and Known Issues sections, now scoped to
+  reality (OAuth credentials are the only server-side persistence).
 - `.env.example` / `deploy.sh` referenced `GOOGLE_CLOUD_PROJECT=shopq-467118`
   while the real deployed project is `relaim` — fixed as part of the Gemini
   model-name fix this session, flagging here only so the mismatch's history
   isn't lost.
+
+## GTM readiness — findings from 2026-12-20 engineering review, ranked by launch risk
+
+`CLAUDE.md`'s "Known Issues" section listed three P0s (no auth, shared
+`default_user`, extension XSS) as unaddressed. All three turned out to be
+substantially fixed already; `CLAUDE.md` has been corrected. What's below is
+what's *actually* still open, ranked by how much it matters before shipping
+to real users — not by abstract severity.
+
+### P0 — fix before GTM (will cause real user-visible harm or data loss at launch)
+
+- **[x] Live bug: per-user LLM rate limiter was broken** —
+  `_check_llm_rate_limit` in `reclaim/api/routes/extract.py` read
+  `user.user_id`, but `AuthenticatedUser` (`user_auth.py`) only defines
+  `.id`. This dependency is wired live (`Depends(_check_llm_rate_limit)` on
+  a mounted route), so every request hitting it raised `AttributeError` —
+  the cost-abuse guard on the LLM endpoint was not just unenforced, it was
+  actively crashing the request. Caught by `mypy` (`attr-defined`); confirms
+  the value of wiring CI up today rather than later. Fixed 2026-12-20.
+
+  **Correction to this file's previous entry**: the "OAuth credentials
+  don't survive a Cloud Run restart" item below was wrong and has been
+  replaced — the real finding is that server-side OAuth credential storage
+  isn't fragile, it's dead and unreachable (see next item).
+
+- **[ ] Delete four orphaned files from the pre-stateless architecture**:
+  `reclaim/infrastructure/auth.py`, `reclaim/storage/user_credentials_repository.py`,
+  `reclaim/gmail/oauth.py`, `reclaim/gmail/authenticated_client.py`. None are
+  imported by anything reachable from `reclaim/api/app.py` (only
+  `health_router` and `extract_router` are mounted). Gmail OAuth is actually
+  handled client-side by the extension (`extension/modules/gmail/auth.js`
+  via `chrome.identity`). `user_credentials_repository.py` depends on
+  `reclaim/storage/__init__.py`'s `BaseRepository`, whose `__init__`
+  unconditionally raises `NotImplementedError` — confirming nothing live
+  calls it, since it would crash instantly if it did. Low risk as dead code,
+  but a real risk if a future change wires one of these back in expecting
+  it to work (it would crash) or silently falls back to `"default"` user_id
+  (`authenticated_client.py`'s default param) — a latent cross-user mixup
+  if ever resurrected without noticing it's non-functional. Cheap, safe
+  deletion; removes four foot-guns before more people touch this code.
+
+### P1 — fix soon after launch (matters once there's real traffic/scale)
+
+- **[ ] In-memory rate limiting (`TTLCache`) doesn't survive multiple Cloud
+  Run instances** — fine at low/single-instance traffic, breaks down as soon
+  as autoscaling kicks in. Already tracked in `CLAUDE.md`.
+- **[x] No CI pipeline at all** — fixed 2026-12-20:
+  `.github/workflows/ci.yml` now runs `make lint` (ruff format + check),
+  `make typecheck` (mypy), and `make test` (pytest) on every push/PR to
+  `main`. Backend only — see next item.
+- **[ ] `make lint`/`make test`'s extension hooks are silently no-ops** —
+  the `Makefile`'s `EXT_DIR := frontend/extension` doesn't match the real
+  directory (`extension/`), so `[ -f "$(EXT_PKG)" ]` is always false and
+  the extension's lint/test commands never run, with no visible failure
+  (`|| true` swallows it). The new CI workflow inherits this gap — it only
+  covers the Python backend. Fix the path and wire extension tests into CI
+  as a follow-up.
+- **[ ] Test coverage is concentrated almost entirely in the extraction
+  pipeline** (`test_extraction_pipeline.py`, ~all of the 50 test functions
+  `pytest` actually collects in the repo) — no test coverage for auth, rate
+  limiting, or the OAuth credential storage layer. The parts of the system
+  most likely to cause silent user-facing failures (auth, credential
+  persistence) are the least tested.
+
+### P2 — hygiene, not launch-blocking
+
+- **[ ] `mypy` is configured but not enforcing** —
+  `disallow_untyped_defs = false`, `check_untyped_defs = false`. Type
+  checking is advisory only; worth tightening once the API surface
+  stabilizes post-launch.
