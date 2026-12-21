@@ -1,0 +1,3 @@
+Subject: {subject}
+From: {from_address}
+Snippet: {snippet}

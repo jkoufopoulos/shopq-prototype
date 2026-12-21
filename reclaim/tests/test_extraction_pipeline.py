@@ -160,6 +160,18 @@ class TestReturnabilityClassifier:
         assert "{{" in sanitized
         assert "}}" in sanitized
 
+    def test_build_prompt_uses_loaded_template(self, classifier):
+        """_build_prompt() should produce output driven by the file-loaded
+        template, not a removed class constant."""
+        prompt = classifier._build_prompt(
+            from_address="orders@nike.com",
+            subject="Your order shipped",
+            snippet="Air Max 90 is on its way",
+        )
+        assert "Subject: Your order shipped" in prompt
+        assert "From: orders@nike.com" in prompt
+        assert "Snippet: Air Max 90 is on its way" in prompt
+
 
 # =============================================================================
 # Stage 3: Field Extractor Tests
