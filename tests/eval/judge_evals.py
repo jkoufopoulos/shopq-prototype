@@ -33,7 +33,7 @@ def _call_gemini(prompt: str) -> str | None:
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={api_key}"
+        f"gemini-3.8-flash:generateContent?key={api_key}"
     )
 
     payload = {
