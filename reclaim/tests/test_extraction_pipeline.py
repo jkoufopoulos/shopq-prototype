@@ -747,6 +747,30 @@ class TestDeduplication:
 
         assert len(successful) == 3
 
+    def test_github_issue_4_exact_reported_scenario(self, extractor):
+        """Exact scenario from GitHub issue #4: three real GDS orders whose
+        LLM extraction failed to find an order number must stay separate
+        rather than collapsing into a single merged card.
+
+        Reported symptom: cards "Scotch-Brite Lint Roller, Wahl Peanut
+        Trimmer", "ASURION Protection Plan, Wahl Peanut Trimmer, PetLovers
+        Lint Roller", and a duplicate "PetLovers Lint Roller, Wahl Peanut
+        Trimmer" all showed up merged in the sidebar. Each should instead
+        be its own card, one per underlying GDS order
+        (112-4637823-8175456, 112-3910495-7943466, and a third with no
+        extracted order#).
+        """
+        r1 = self._make_result("amazon.com", None, "PetLovers Lint Roller", "msg_1")
+        r2 = self._make_result("amazon.com", None, "Wahl Peanut Trimmer", "msg_2")
+        r3 = self._make_result("amazon.com", None, "ASURION Protection Plan", "msg_3")
+
+        results = extractor._deduplicate_results([r1, r2, r3])
+        successful = [r for r in results if r.success]
+
+        assert len(successful) == 3
+        items = {r.card.item_summary for r in successful}
+        assert items == {"PetLovers Lint Roller", "Wahl Peanut Trimmer", "ASURION Protection Plan"}
+
 
 # =============================================================================
 # Empty Card Rejection Tests
@@ -761,7 +785,12 @@ class TestEmptyCardRejection:
         return ReturnableReceiptExtractor()
 
     def test_delivery_notification_rejected(self, extractor):
-        """Cards with delivery notification text should be rejected as empty."""
+        """Cards with delivery notification text should be rejected as empty.
+
+        Regression test for GitHub issue #8: a Best Buy delivery notification
+        with no order number and only generic "delivered" text must be
+        rejected rather than surfaced as a return card.
+        """
         result = extractor.extract_from_email(
             user_id="test_user",
             email_id="msg_delivery",
