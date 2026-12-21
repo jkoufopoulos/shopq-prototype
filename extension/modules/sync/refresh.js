@@ -29,9 +29,16 @@ const REFRESH_CONFIG = {
   FOCUS_THRESHOLD_MS: CONFIG.FOCUS_THRESHOLD_MS,
   STALE_THRESHOLD_MS: CONFIG.STALE_THRESHOLD_MS,
   PERIODIC_INTERVAL_MS: CONFIG.PERIODIC_INTERVAL_MS,
+  BACKFILL_ALARM_INTERVAL_MS: CONFIG.BACKFILL_ALARM_INTERVAL_MS,
 
   // Chrome alarm name for periodic scans
   PERIODIC_ALARM_NAME: 'returnwatch_periodic_scan',
+
+  // Chrome alarm name for backfill-chaining scans. Unlike the periodic
+  // alarm, not gated on refreshState.gmailTabActive — a backfill keeps
+  // progressing with Gmail closed, since the work happens in the service
+  // worker regardless of tab state.
+  BACKFILL_ALARM_NAME: 'returnwatch_backfill_scan',
 };
 
 /**
@@ -142,6 +149,9 @@ async function triggerScan(window_days, trigger) {
 
     if (effective_window_days === SCAN_WINDOWS.FULL && !result.stats.capped) {
       await setBackfillComplete(true);
+      stopBackfillAlarm();
+    } else if (!backfillComplete) {
+      await startBackfillAlarm();
     }
 
     refreshState.lastScanEnd = Date.now();
@@ -271,6 +281,49 @@ function stopPeriodicAlarm() {
 }
 
 /**
+ * Start the backfill-chaining alarm. Idempotent — a no-op if it already
+ * exists, same as startPeriodicAlarm().
+ */
+async function startBackfillAlarm() {
+  const existing = await chrome.alarms.get(REFRESH_CONFIG.BACKFILL_ALARM_NAME);
+  if (existing) {
+    console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_ALREADY_EXISTS',
+      `interval=${existing.periodInMinutes}min`);
+    return;
+  }
+
+  chrome.alarms.create(REFRESH_CONFIG.BACKFILL_ALARM_NAME, {
+    periodInMinutes: REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS / 60000,
+  });
+  console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_STARTED',
+    `interval=${REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS / 60000}min`);
+}
+
+/**
+ * Stop the backfill-chaining alarm.
+ */
+function stopBackfillAlarm() {
+  chrome.alarms.clear(REFRESH_CONFIG.BACKFILL_ALARM_NAME);
+  console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_STOPPED');
+}
+
+/**
+ * Handle the backfill-chaining alarm. Unlike onPeriodicAlarm(), not gated on
+ * gmailTabActive/shouldScan() — it exists specifically to keep making
+ * progress while Gmail is closed.
+ *
+ * @returns {Promise<ScanResult|null>}
+ */
+async function onBackfillAlarm() {
+  console.log(REFRESH_LOG_PREFIX, 'ON_BACKFILL');
+  if (await getBackfillComplete()) {
+    stopBackfillAlarm();
+    return null;
+  }
+  return triggerScan(SCAN_WINDOWS.FULL, 'backfill');
+}
+
+/**
  * Handle Chrome alarm events.
  *
  * @param {chrome.alarms.Alarm} alarm
@@ -279,6 +332,10 @@ function handleAlarm(alarm) {
   if (alarm.name === REFRESH_CONFIG.PERIODIC_ALARM_NAME) {
     onPeriodicAlarm().catch(error => {
       console.error(REFRESH_LOG_PREFIX, 'PERIODIC_ALARM_ERROR', error.message);
+    });
+  } else if (alarm.name === REFRESH_CONFIG.BACKFILL_ALARM_NAME) {
+    onBackfillAlarm().catch(error => {
+      console.error(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_ERROR', error.message);
     });
   }
 }
@@ -386,6 +443,17 @@ function initializeRefreshSystem() {
   // Enable periodic background scanning (every 45 minutes)
   chrome.alarms.onAlarm.addListener(handleAlarm);
   startPeriodicAlarm();
+
+  // Resume a half-finished backfill after a service-worker restart.
+  // chrome.storage and chrome.alarms both persist across restarts, but the
+  // in-memory refreshState doesn't — without this check, a backfill that
+  // was still incomplete when the worker last stopped would silently stall
+  // until the next tab-driven trigger happened to run.
+  getBackfillComplete().then((complete) => {
+    if (!complete) {
+      startBackfillAlarm();
+    }
+  });
 
   console.log(REFRESH_LOG_PREFIX, 'INITIALIZED');
 }

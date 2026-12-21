@@ -191,7 +191,7 @@ function initSharedContext() {
         // crypto.js's getEncryptionKey() persists key material here.
         session: { get: async () => ({}), set: async () => {} },
       },
-      alarms: { create: () => {}, clear: () => {} },
+      alarms: { create: () => {}, clear: () => {}, get: async () => null },
       tabs: { get: async () => ({}), sendMessage: async () => {} },
       runtime: { id: 'test-extension-id' },
     },

@@ -1511,6 +1511,20 @@
       min-height: 20px;
     }
 
+    .onboarding-scan-large {
+      /* No icon/title in this variant, so a touch more vertical padding
+         keeps the view from feeling sparse. */
+      padding: 56px 24px;
+    }
+
+    .onboarding-scan-timer {
+      font-size: 40px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--rc-accent-primary);
+      margin-bottom: 12px;
+    }
+
     /* =========================================
        ONBOARDING: Wizard Overlay
        ========================================= */
