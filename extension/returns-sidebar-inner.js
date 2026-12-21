@@ -322,7 +322,7 @@ function renderListView() {
     if (!ReclaimSidebar.state.hasCompletedFirstScan) {
       listView.innerHTML = `
         <div class="empty-state">
-          <div class="icon">🔍</div>
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
           <p><strong>Finding return windows...</strong></p>
           <p style="font-size: 13px;">Scanning your emails for recent purchases.</p>
         </div>
@@ -330,7 +330,7 @@ function renderListView() {
     } else {
       listView.innerHTML = `
         <div class="empty-state">
-          <div class="icon">📦</div>
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
           <p><strong>No returns to track</strong></p>
           <p style="font-size: 13px;">When you make purchases, they'll appear here with their return deadlines.</p>
         </div>
@@ -375,7 +375,7 @@ function renderListView() {
       <div class="expired-accordion">
         <button class="expired-accordion-header" id="expired-accordion-toggle">
           <span class="expired-accordion-title">
-            <span class="expired-icon">📦</span>
+            <span class="expired-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
             Expired (${expired.length})
           </span>
           ${chevronIcon}
@@ -463,26 +463,32 @@ function renderOrderCard(order, isReturned = false) {
   let dateText = 'No deadline';
   let dateClass = '';
   let urgentBadge = '';
+  let urgencyClass = 'safe';
 
   if (order.return_by_date) {
     if (daysUntil < 0) {
       dateText = 'Expired';
       dateClass = 'urgent';
-      urgentBadge = '<span class="urgent-badge critical"><span class="dot"></span>Expired</span>';
+      urgencyClass = 'critical';
+      urgentBadge = '<span class="urgent-badge critical">Expired</span>';
     } else if (daysUntil === 0) {
       dateText = 'Due today!';
       dateClass = 'urgent';
-      urgentBadge = '<span class="urgent-badge critical"><span class="dot"></span>Today!</span>';
+      urgencyClass = 'critical';
+      urgentBadge = '<span class="urgent-badge critical">Today!</span>';
     } else if (daysUntil <= ReclaimSidebar.config.CRITICAL_DAYS) {
       dateText = `${daysUntil} day${daysUntil === 1 ? '' : 's'} left`;
       dateClass = 'urgent';
-      urgentBadge = `<span class="urgent-badge critical"><span class="dot"></span>${daysUntil} day${daysUntil === 1 ? '' : 's'}</span>`;
+      urgencyClass = 'critical';
+      urgentBadge = `<span class="urgent-badge critical">${daysUntil} day${daysUntil === 1 ? '' : 's'} left</span>`;
     } else if (daysUntil <= ReclaimSidebar.config.EXPIRING_SOON_DAYS) {
       dateText = `${daysUntil} days left`;
       dateClass = '';
-      urgentBadge = `<span class="urgent-badge warning"><span class="dot"></span>${daysUntil} days</span>`;
+      urgencyClass = 'expiring';
+      urgentBadge = `<span class="urgent-badge warning">${daysUntil} days left</span>`;
     } else {
       dateText = `Due ${formatDate(order.return_by_date)}`;
+      urgencyClass = 'safe';
     }
   } else if (order.deadline_confidence === 'unknown') {
     dateText = 'Deadline unknown';
@@ -491,6 +497,24 @@ function renderOrderCard(order, isReturned = false) {
 
   let cardClass = isCritical ? 'critical' : (isExpiring ? 'expiring' : '');
   if (isExpired) cardClass += ' expired';
+
+  // Progress bar: how much of the return window has already elapsed.
+  // Falls back to a 30-day-window heuristic when purchase_date is missing.
+  let barPercent = 50;
+  if (order.purchase_date && order.return_by_date) {
+    const purchaseMs = new Date(order.purchase_date).getTime();
+    const dueMs = new Date(order.return_by_date).getTime();
+    const totalMs = dueMs - purchaseMs;
+    if (totalMs > 0) {
+      barPercent = Math.max(4, Math.min(100, ((Date.now() - purchaseMs) / totalMs) * 100));
+    }
+  } else if (daysUntil !== null && daysUntil >= 0) {
+    barPercent = Math.max(4, Math.min(100, 100 - (daysUntil / 30) * 100));
+  } else if (isExpired) {
+    barPercent = 100;
+  }
+
+  const avatarInitial = (order.merchant_display_name || '?').trim().charAt(0).toUpperCase();
 
   // Icons for buttons
   const trashIcon = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>`;
@@ -507,14 +531,18 @@ function renderOrderCard(order, isReturned = false) {
 
   return `
     <div class="return-card ${cardClass} ${isReturned ? 'returned' : ''}" data-id="${escapeHtml(order.order_key)}" data-returned="${isReturned}">
-      <div class="card-header">
-        <span class="merchant">${escapeHtml(order.merchant_display_name)}</span>
-        ${statusBadge || urgentBadge}
-      </div>
-      <div class="item-summary">${escapeHtml(order.item_summary)}</div>
-      <div class="card-footer">
-        <span class="return-date ${dateClass}">${dateText}</span>
-        <div class="card-actions">${actionButtons}</div>
+      <div class="merchant-avatar ${urgencyClass}">${escapeHtml(avatarInitial)}</div>
+      <div class="card-body">
+        <div class="card-header">
+          <span class="merchant">${escapeHtml(order.merchant_display_name)}</span>
+          ${statusBadge || urgentBadge}
+        </div>
+        <div class="item-summary">${escapeHtml(order.item_summary)}</div>
+        <div class="progress-bar"><div class="progress-bar-fill ${urgencyClass}" style="width:${barPercent}%"></div></div>
+        <div class="card-footer">
+          <span class="return-date ${dateClass}">${dateText}</span>
+          <div class="card-actions">${actionButtons}</div>
+        </div>
       </div>
     </div>
   `;
