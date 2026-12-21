@@ -16,7 +16,7 @@ PY_DIRS := $(strip \
 )
 
 # Frontend extension paths
-EXT_DIR := frontend/extension
+EXT_DIR := extension
 EXT_PKG := $(EXT_DIR)/package.json
 
 # Helper macro to run a command only if condition is met
