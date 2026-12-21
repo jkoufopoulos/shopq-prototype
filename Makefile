@@ -33,13 +33,13 @@ fmt:
 	@ruff format .
 
 lint:
-	@ruff format --check .
-	@ruff check .
+	@uv run ruff format --check .
+	@uv run ruff check .
 	# Extension lint (pnpm or npm) only if package.json exists
 	$(call maybe_run, [ -f "$(EXT_PKG)" ] && (pnpm --prefix $(EXT_DIR) lint || npm --prefix $(EXT_DIR) run lint) || true,extension:lint)
 
 typecheck:
-	@mypy reclaim
+	@uv run mypy reclaim
 
 test:
 	# Python tests (pytest via uv)

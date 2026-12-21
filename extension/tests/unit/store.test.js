@@ -9,6 +9,7 @@
 
 function makeStatefulChromeStorage() {
   const data = {};
+  const sessionData = {};
   return {
     storage: {
       local: {
@@ -24,6 +25,14 @@ function makeStatefulChromeStorage() {
         set: async (obj) => {
           Object.assign(data, obj);
         },
+      },
+      // crypto.js's getEncryptionKey() persists key material here.
+      session: {
+        get: async (keys) => {
+          if (typeof keys === 'string') return { [keys]: sessionData[keys] };
+          return { ...sessionData };
+        },
+        set: async (obj) => Object.assign(sessionData, obj),
       },
     },
   };

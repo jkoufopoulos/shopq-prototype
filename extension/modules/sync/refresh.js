@@ -426,6 +426,9 @@ function initializeRefreshSystem() {
   // Scan on Gmail page load
   chrome.tabs.onUpdated.addListener(handleTabUpdated);
 
+  // Scan when a Gmail tab gains focus
+  chrome.tabs.onActivated.addListener(handleTabActivated);
+
   // Tab removal listener for state cleanup
   chrome.tabs.onRemoved.addListener(handleTabRemoved);
 

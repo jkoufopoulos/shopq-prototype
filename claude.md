@@ -100,7 +100,7 @@ uv sync
 uv run uvicorn reclaim.api.app:app --reload
 
 # Run tests
-PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest tests/ -v
+PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/ -v
 
 # Code quality
 make fmt        # Auto-format with ruff
@@ -146,12 +146,14 @@ RECLAIM_USE_LLM             # true | false (disable for tests)
 ## Testing
 
 ```bash
-# Integration tests (mock LLM)
-RECLAIM_USE_LLM=false pytest tests/integration/ -v
+# Full backend suite (mock LLM)
+PYTHONPATH=. RECLAIM_USE_LLM=false pytest reclaim/tests/ -v
 
 # Specific test file
-pytest tests/integration/test_extraction_pipeline.py -v
+PYTHONPATH=. RECLAIM_USE_LLM=false pytest reclaim/tests/test_extraction_pipeline.py -v
 ```
+
+Note: the repo-root `tests/` directory holds eval scripts (`tests/eval/`), not pytest tests.
 
 ## Common Tasks
 
@@ -191,13 +193,12 @@ See `BACKLOG.md` for the full prioritized list. Key items:
 
 ### Critical (P0) - Must fix before production
 - **Live bug: per-user LLM rate limiter was broken** — `_check_llm_rate_limit` in `reclaim/api/routes/extract.py` read `user.user_id`, but `AuthenticatedUser` only has `.id`. Every request hitting the dependency raised `AttributeError`. Fixed 2026-12-20.
-- **Orphaned dead code from the pre-stateless architecture**: `reclaim/infrastructure/auth.py` (weaker legacy auth path), and `reclaim/storage/user_credentials_repository.py` + `reclaim/gmail/oauth.py` + `reclaim/gmail/authenticated_client.py` (server-side OAuth credential storage that depends on `BaseRepository`, a stub that unconditionally raises `NotImplementedError`). None of these are imported by anything reachable from `reclaim/api/app.py`. Low risk as-is (unreachable), but a real risk if anyone extends the API by wiring one of these back in — would crash immediately. Recommend deleting all four files rather than leaving them in the tree.
+- **Dead code from the pre-stateless architecture deleted** (2026-12-20, see `DEAD_CODE_AUDIT.md`): the orphaned `reclaim/gmail/` package, `reclaim/storage/user_credentials_repository.py`/`cloud.py`/`models.py`/`checkpoint.py`, `reclaim/infrastructure/{retry,circuitbreaker,idempotency,auth}.py`, `reclaim/runtime/`, and `reclaim/api/middleware/auth.py` — none were reachable from `reclaim/api/app.py`, and several depended on a `BaseRepository` stub that unconditionally raised `NotImplementedError`.
 
 ### High Priority (P1) - Fix before scaling
 - In-memory rate limiting (`TTLCache`) doesn't work with multiple Cloud Run instances
-- No CI pipeline at all (see `BACKLOG.md`)
 - `mypy` is configured but not enforcing (`disallow_untyped_defs = false`, `check_untyped_defs = false`) — type checking is advisory only
-- Test coverage is concentrated almost entirely in the extraction pipeline (`test_extraction_pipeline.py`); no test coverage for auth, rate limiting, or the storage/repository layer
+- Test coverage is concentrated almost entirely in the extraction pipeline (`test_extraction_pipeline.py`); no test coverage for auth or rate limiting
 
 ## Architecture Review Notes
 

@@ -186,7 +186,11 @@ function initSharedContext() {
     btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
     fetch: async () => ({ ok: false }),
     chrome: {
-      storage: { local: { get: async () => ({}), set: async () => {} } },
+      storage: {
+        local: { get: async () => ({}), set: async () => {} },
+        // crypto.js's getEncryptionKey() persists key material here.
+        session: { get: async () => ({}), set: async () => {} },
+      },
       alarms: { create: () => {}, clear: () => {}, get: async () => null },
       tabs: { get: async () => ({}), sendMessage: async () => {} },
       runtime: { id: 'test-extension-id' },
@@ -310,6 +314,19 @@ function loadModuleFunctions(modulePath, overrides = {}) {
 
   // Get shared context with constants and utilities, then layer overrides on top
   const context = { ...initSharedContext(), ...overrides };
+
+  // Load crypto.js fresh against the merged context (not baked into the memoized
+  // shared context) — it depends on chrome.storage.session, which varies per-test
+  // via `overrides`. Binding it once at shared-context-init time would freeze its
+  // `chrome` reference to the default no-op stub regardless of per-test overrides.
+  const cryptoPath = path.resolve(__dirname, '../../modules/storage/crypto.js');
+  const cryptoCode = fs.readFileSync(cryptoPath, 'utf-8');
+  const cryptoWrapped = `
+    ${cryptoCode}
+    return { encryptOrder, decryptOrder, encryptOrderEmail, decryptOrderEmail };
+  `;
+  const cryptoFn = new Function(...Object.keys(context), cryptoWrapped);
+  Object.assign(context, cryptoFn(...Object.values(context)));
 
   // Build wrapper that captures defined functions
   const wrappedCode = `

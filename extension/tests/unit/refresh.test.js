@@ -219,6 +219,7 @@ describe('Refresh - backfill alarm', () => {
         tabs: {
           query: (filter, callback) => callback([]),
           onUpdated: { addListener: () => {} },
+          onActivated: { addListener: () => {} },
           onRemoved: { addListener: () => {} },
         },
         runtime: { id: 'test-extension-id' },
@@ -249,6 +250,7 @@ describe('Refresh - backfill alarm', () => {
         tabs: {
           query: (filter, callback) => callback([]),
           onUpdated: { addListener: () => {} },
+          onActivated: { addListener: () => {} },
           onRemoved: { addListener: () => {} },
         },
         runtime: { id: 'test-extension-id' },

@@ -224,24 +224,6 @@ function escapeHtml(text) {
 }
 
 /**
- * Sanitize a URL to prevent javascript: and other dangerous protocols (SEC-001)
- * Only allows http:, https:, and mailto: protocols
- * @param {string} url - Untrusted URL to sanitize
- * @returns {string} Safe URL or empty string if dangerous
- */
-function sanitizeUrl(url) {
-  if (!url || typeof url !== 'string') return '';
-  const trimmed = url.trim().toLowerCase();
-  // Only allow safe protocols
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:')) {
-    return url; // Return original (preserving case)
-  }
-  // Block javascript:, data:, vbscript:, etc.
-  console.warn('Reclaim: Blocked unsafe URL:', url.substring(0, 50));
-  return '';
-}
-
-/**
  * Format a date for display
  */
 function formatDate(dateStr) {
