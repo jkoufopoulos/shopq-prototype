@@ -168,14 +168,14 @@ def main():
     )
     args = parser.parse_args()
 
-    if not BASELINE_PATH.exists():
+    if not BASELINE_PATH.exists() and not args.write_baseline:
         print(
             f"ERROR: no baseline at {BASELINE_PATH}. Run once with --write-baseline "
             "against a known-good config before comparing."
         )
         sys.exit(1)
 
-    baseline = json.loads(BASELINE_PATH.read_text())
+    baseline = json.loads(BASELINE_PATH.read_text()) if BASELINE_PATH.exists() else None
 
     cases = load_cases(args.tag)
     print(f"Loaded {len(cases)} cases" + (f" (tag: {args.tag})" if args.tag else ""))
@@ -214,6 +214,13 @@ def main():
     client.close()
 
     candidate = generate_report(case_results, args.url, elapsed)
+
+    if baseline is None:
+        # Bootstrapping the very first baseline — nothing to compare against yet.
+        BASELINE_PATH.write_text(json.dumps(candidate, indent=2))
+        print(f"No existing baseline — wrote the first one to {BASELINE_PATH}")
+        sys.exit(0)
+
     comparison = compare(baseline, candidate)
     print_comparison(comparison)
 
