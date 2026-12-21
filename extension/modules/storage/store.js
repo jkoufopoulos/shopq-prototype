@@ -317,11 +317,27 @@ async function upsertOrder(order) {
 
     if (anchorImproved && order.deadline_confidence !== DEADLINE_CONFIDENCE.EXACT) {
       const recomputed = await computeReturnByDate(order);
-      order.return_by_date = recomputed.return_by_date;
-      order.deadline_confidence = recomputed.deadline_confidence;
-      console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHORED', order.order_key,
-        'new anchor:', order.delivery_date || order.estimated_delivery_date,
-        'new deadline:', order.return_by_date);
+      // Never let a reanchor downgrade an already-known deadline to unknown.
+      // computeReturnByDate() needs return_window_days/explicit_return_by_date,
+      // neither of which the backend ever sends to the client (only the
+      // already-computed return_by_date/confidence do) — so for merchants
+      // whose domain isn't in the client's own merchant-rules lookup (e.g.
+      // Shopify's shared *.shopifyemail.com relay domain instead of the
+      // storefront's real domain), this recompute silently returns UNKNOWN
+      // even when `existing` already holds a perfectly good answer from an
+      // earlier email in the same order.
+      if (recomputed.return_by_date || !existing.return_by_date) {
+        order.return_by_date = recomputed.return_by_date;
+        order.deadline_confidence = recomputed.deadline_confidence;
+        console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHORED', order.order_key,
+          'new anchor:', order.delivery_date || order.estimated_delivery_date,
+          'new deadline:', order.return_by_date);
+      } else {
+        order.return_by_date = existing.return_by_date;
+        order.deadline_confidence = existing.deadline_confidence;
+        console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHOR_SKIPPED', order.order_key,
+          'recompute returned unknown — kept existing deadline:', existing.return_by_date);
+      }
     }
   }
 
