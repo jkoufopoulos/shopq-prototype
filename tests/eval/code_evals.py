@@ -8,7 +8,7 @@ a dict with {"name": str, "pass": bool, "detail": str}.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 # PII patterns to detect in item summaries
 _EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
@@ -23,7 +23,15 @@ _DOMAIN_RE = re.compile(r"^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,}
 _VALID_CONFIDENCES = {"exact", "estimated", "unknown"}
 
 # Valid stage_reached values
-_VALID_STAGES = {"none", "filter", "classifier", "extractor", "cancellation_check", "complete", "error"}
+_VALID_STAGES = {
+    "none",
+    "filter",
+    "classifier",
+    "extractor",
+    "cancellation_check",
+    "complete",
+    "error",
+}
 
 
 def _result(name: str, passed: bool, detail: str) -> dict:
@@ -44,7 +52,9 @@ def valid_merchant(result: dict) -> dict:
     if not domain:
         return _result("valid_merchant", False, "merchant_domain is empty")
     if not _DOMAIN_RE.match(domain):
-        return _result("valid_merchant", False, f"merchant_domain '{domain}' doesn't look like a domain")
+        return _result(
+            "valid_merchant", False, f"merchant_domain '{domain}' doesn't look like a domain"
+        )
 
     return _result("valid_merchant", True, f"merchant='{merchant}' domain='{domain}'")
 
@@ -68,10 +78,15 @@ def valid_return_date(result: dict) -> dict:
     order_date_str = card.get("order_date")
     if order_date_str:
         try:
-            od = datetime.fromisoformat(order_date_str) if isinstance(order_date_str, str) else order_date_str
+            od = (
+                datetime.fromisoformat(order_date_str)
+                if isinstance(order_date_str, str)
+                else order_date_str
+            )
             if rbd < od:
-                return _result("valid_return_date", False,
-                               f"return_by_date {rbd} is before order_date {od}")
+                return _result(
+                    "valid_return_date", False, f"return_by_date {rbd} is before order_date {od}"
+                )
         except (ValueError, TypeError):
             pass  # order_date unparseable, skip this check
 
@@ -109,7 +124,9 @@ def order_number_format(result: dict) -> dict:
 
     # Should not be a full sentence
     if len(order_num) > 50:
-        return _result("order_number_format", False, f"order_number too long ({len(order_num)} chars)")
+        return _result(
+            "order_number_format", False, f"order_number too long ({len(order_num)} chars)"
+        )
 
     # Should not contain newlines
     if "\n" in order_num:
@@ -150,7 +167,9 @@ def return_window_reasonable(result: dict) -> dict:
 
     anchor = delivery_date or order_date
     if not anchor:
-        return _result("return_window_reasonable", True, "no anchor date for window calculation — skipped")
+        return _result(
+            "return_window_reasonable", True, "no anchor date for window calculation — skipped"
+        )
 
     try:
         rbd = datetime.fromisoformat(return_by) if isinstance(return_by, str) else return_by
@@ -160,11 +179,13 @@ def return_window_reasonable(result: dict) -> dict:
         return _result("return_window_reasonable", True, "date parse error — skipped")
 
     if window_days < 7:
-        return _result("return_window_reasonable", False,
-                        f"return window too short: {window_days} days")
+        return _result(
+            "return_window_reasonable", False, f"return window too short: {window_days} days"
+        )
     if window_days > 365:
-        return _result("return_window_reasonable", False,
-                        f"return window too long: {window_days} days")
+        return _result(
+            "return_window_reasonable", False, f"return window too long: {window_days} days"
+        )
 
     return _result("return_window_reasonable", True, f"window={window_days} days")
 
@@ -180,12 +201,14 @@ def stage_consistency(result: dict) -> dict:
     # The API returns "extractor" for successful extractions (route-level convention)
     # and "complete" from the internal pipeline. Both are valid for success=True.
     if success and stage not in ("complete", "extractor"):
-        return _result("stage_consistency", False,
-                        f"success=True but stage_reached='{stage}' (expected 'complete' or 'extractor')")
+        return _result(
+            "stage_consistency",
+            False,
+            f"success=True but stage_reached='{stage}' (expected 'complete' or 'extractor')",
+        )
 
     if not success and stage in ("complete", "extractor"):
-        return _result("stage_consistency", False,
-                        f"success=False but stage_reached='{stage}'")
+        return _result("stage_consistency", False, f"success=False but stage_reached='{stage}'")
 
     if stage not in _VALID_STAGES:
         return _result("stage_consistency", False, f"unknown stage: '{stage}'")
@@ -205,13 +228,19 @@ def no_pii_in_item(result: dict) -> dict:
         return _result("no_pii_in_item", True, "no item_summary")
 
     if _EMAIL_RE.search(item):
-        return _result("no_pii_in_item", False, f"email address found in item_summary: '{item[:60]}'")
+        return _result(
+            "no_pii_in_item", False, f"email address found in item_summary: '{item[:60]}'"
+        )
 
     if _PHONE_RE.search(item):
-        return _result("no_pii_in_item", False, f"phone number found in item_summary: '{item[:60]}'")
+        return _result(
+            "no_pii_in_item", False, f"phone number found in item_summary: '{item[:60]}'"
+        )
 
     if _ADDRESS_RE.search(item):
-        return _result("no_pii_in_item", False, f"physical address found in item_summary: '{item[:60]}'")
+        return _result(
+            "no_pii_in_item", False, f"physical address found in item_summary: '{item[:60]}'"
+        )
 
     return _result("no_pii_in_item", True, "clean")
 

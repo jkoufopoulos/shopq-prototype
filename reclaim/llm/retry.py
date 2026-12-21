@@ -12,6 +12,8 @@ CODE-004: Handles Vertex AI-specific exceptions (DeadlineExceeded, ServiceUnavai
 
 from __future__ import annotations
 
+from typing import Any
+
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from reclaim.config import LLM_MAX_RETRIES, LLM_TIMEOUT_SECONDS
@@ -60,10 +62,13 @@ def call_llm(
         ServiceUnavailable,
     )
 
-    model = get_gemini_model_with_options(system_instruction=system_instruction)
+    # Typed as Any: get_gemini_model_with_options() returns `object` because the
+    # underlying model can be either the Vertex AI SDK's or google-generativeai's
+    # GenerativeModel class, depending on which backend initialized successfully.
+    model: Any = get_gemini_model_with_options(system_instruction=system_instruction)
 
     # Build generation config with temperature and max tokens
-    generation_config = {
+    generation_config: dict[str, Any] = {
         "temperature": GEMINI_TEMPERATURE,
         "max_output_tokens": GEMINI_MAX_TOKENS,
     }

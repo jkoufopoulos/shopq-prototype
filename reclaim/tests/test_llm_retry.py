@@ -17,9 +17,7 @@ def test_call_llm_records_latency_under_counter_prefix(monkeypatch):
     fake_model = MagicMock()
     fake_model.generate_content.return_value = fake_response
 
-    monkeypatch.setattr(
-        retry_module, "get_gemini_model_with_options", lambda **kwargs: fake_model
-    )
+    monkeypatch.setattr(retry_module, "get_gemini_model_with_options", lambda **_kwargs: fake_model)
 
     retry_module.call_llm("a test prompt", counter_prefix="test_stage")
 

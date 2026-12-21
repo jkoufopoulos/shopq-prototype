@@ -34,8 +34,10 @@ import argparse
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+
+import httpx
 
 # Support running as both `python tests/eval/run_evals.py` and `python -m tests.eval.run_evals`
 try:
@@ -69,16 +71,18 @@ def load_cases(tag: str | None = None) -> list[dict]:
     return cases
 
 
-def send_single(client: "httpx.Client", url: str, case: dict) -> dict:
+def send_single(client: httpx.Client, url: str, case: dict) -> dict:
     """Send a single email through the extraction API."""
     payload = {
-        "emails": [{
-            "email_id": case["id"],
-            "from_address": case["from_address"],
-            "subject": case["subject"],
-            "body": case["body"],
-            "body_html": case.get("body_html"),
-        }],
+        "emails": [
+            {
+                "email_id": case["id"],
+                "from_address": case["from_address"],
+                "subject": case["subject"],
+                "body": case["body"],
+                "body_html": case.get("body_html"),
+            }
+        ],
     }
 
     try:
@@ -112,16 +116,19 @@ def send_single(client: "httpx.Client", url: str, case: dict) -> dict:
     return results[0]
 
 
-def send_batch(client: "httpx.Client", url: str, cases: list[dict]) -> dict[str, dict]:
+def send_batch(client: httpx.Client, url: str, cases: list[dict]) -> dict[str, dict]:
     """Send all emails as a single batch and return results keyed by case ID."""
     payload = {
-        "emails": [{
-            "email_id": case["id"],
-            "from_address": case["from_address"],
-            "subject": case["subject"],
-            "body": case["body"],
-            "body_html": case.get("body_html"),
-        } for case in cases],
+        "emails": [
+            {
+                "email_id": case["id"],
+                "from_address": case["from_address"],
+                "subject": case["subject"],
+                "body": case["body"],
+                "body_html": case.get("body_html"),
+            }
+            for case in cases
+        ],
     }
 
     resp = client.post(f"{url}/api/extract", json=payload, timeout=120.0)
@@ -210,8 +217,7 @@ def generate_report(
     total = len(case_results)
     passed = sum(1 for c in case_results if c["passed"])
     failed = sum(1 for c in case_results if not c["passed"])
-    errors = sum(1 for c in case_results
-                  if c["result_summary"].get("stage_reached") == "error")
+    errors = sum(1 for c in case_results if c["result_summary"].get("stage_reached") == "error")
 
     # Failure breakdown by eval name
     failure_breakdown: dict[str, int] = {}
@@ -221,12 +227,10 @@ def generate_report(
             failure_breakdown[name] = failure_breakdown.get(name, 0) + 1
 
     # Sort by count descending
-    failure_breakdown = dict(
-        sorted(failure_breakdown.items(), key=lambda x: -x[1])
-    )
+    failure_breakdown = dict(sorted(failure_breakdown.items(), key=lambda x: -x[1]))
 
     return {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "base_url": base_url,
         "elapsed_seconds": round(elapsed_s, 1),
         "total": total,
@@ -253,7 +257,7 @@ def print_summary(report: dict) -> None:
     print(f"  Pass Rate: {report['pass_rate']}")
 
     if report["failure_breakdown"]:
-        print(f"\n  Failure Breakdown:")
+        print("\n  Failure Breakdown:")
         for name, count in report["failure_breakdown"].items():
             print(f"    {name}: {count}")
 
@@ -277,7 +281,11 @@ def main():
     parser.add_argument("--url", default=DEFAULT_URL, help="Base URL of the API")
     parser.add_argument("--tag", help="Filter cases by tag")
     parser.add_argument("--judges", action="store_true", help="Include LLM judge evals")
-    parser.add_argument("--batch", action="store_true", help="Send all emails as a single batch (faster but may hit dedup)")
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help="Send all emails as a single batch (faster but may hit dedup)",
+    )
     parser.add_argument("--token", help="Google OAuth token for authenticated endpoints")
     parser.add_argument("--dry-run", action="store_true", help="Show cases without running")
     parser.add_argument("--output", help="Output report file path (default: auto-generated)")
@@ -318,11 +326,14 @@ def main():
         results_by_id = send_batch(client, args.url, cases)
         case_results = []
         for case in cases:
-            result = results_by_id.get(case["id"], {
-                "success": False,
-                "rejection_reason": "missing_from_batch",
-                "stage_reached": "none",
-            })
+            result = results_by_id.get(
+                case["id"],
+                {
+                    "success": False,
+                    "rejection_reason": "missing_from_batch",
+                    "stage_reached": "none",
+                },
+            )
             evaluation = evaluate_case(result, case, include_judges=args.judges)
             case_results.append(evaluation)
     else:
@@ -347,7 +358,7 @@ def main():
 
     # Save report
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    ts = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     output_path = args.output or str(REPORTS_DIR / f"eval-{ts}.json")
     Path(output_path).write_text(json.dumps(report, indent=2))
     print(f"Report saved to {output_path}")

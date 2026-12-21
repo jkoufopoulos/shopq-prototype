@@ -130,10 +130,9 @@ def get_gemini_model_with_options(
         from vertexai.generative_models import GenerativeModel
 
         return GenerativeModel(GEMINI_MODEL, system_instruction=system_instruction)
-    else:
-        import google.generativeai as genai
+    import google.generativeai as genai
 
-        return genai.GenerativeModel(GEMINI_MODEL, system_instruction=system_instruction)
+    return genai.GenerativeModel(GEMINI_MODEL, system_instruction=system_instruction)
 
 
 def clear_model_cache() -> None:
