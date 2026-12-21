@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from reclaim.llm import connector as connector_module
 from reclaim.llm.connector import clear_connector_cache, get_connector
 
 
