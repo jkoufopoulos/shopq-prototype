@@ -27,6 +27,8 @@ window.ReclaimSidebar = {
     currentDetailOrder: null,
     isEnriching: false,
     hasCompletedFirstScan: false,
+    ordersLoaded: false, // true once the sidebar's own RECLAIM_ORDERS_DATA response has landed
+    pendingSizingEvent: null, // a 'sizing'-phase scan-progress event received before ordersLoaded
     demoMode: false,
     expiredAccordionOpen: false,
     returnedAccordionOpen: false,
@@ -886,6 +888,7 @@ async function fetchReturns() {
     window.parent.postMessage({ type: 'RECLAIM_GET_ORDERS' }, '*');
   } catch (error) {
     console.error('Reclaim Returns: Failed to request orders:', error);
+    showToast('Failed to load returns', 'error');
     renderError('Failed to load returns');
   }
 }
@@ -968,6 +971,7 @@ async function updateOrderStatus(orderKey, newStatus) {
     fetchReturns();
   } catch (error) {
     console.error('Reclaim Returns: Failed to update status:', error);
+    showToast('Failed to update order status', 'error');
   }
 }
 
@@ -984,6 +988,15 @@ function dismissOrder(orderKey) {
  * Render error state
  */
 function renderError(message) {
+  // Guard: don't clobber the onboarding scan animation or the large-inbox
+  // notice — an error here almost always means a single fetchReturns() call
+  // failed while a scan is still legitimately in progress underneath, and
+  // overwriting that UI would also orphan its running timer.
+  if ((!ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan) ||
+      ReclaimSidebar.state.largeInboxNoticeActive) {
+    return;
+  }
+
   listView.innerHTML = `
     <div class="empty-state">
       <div class="icon">⚠️</div>
@@ -1030,6 +1043,16 @@ window.addEventListener('message', (event) => {
   // Handle unified visible orders
   if (event.data?.type === 'RECLAIM_ORDERS_DATA') {
     ReclaimSidebar.state.visibleOrders = event.data.orders || [];
+    ReclaimSidebar.state.ordersLoaded = true;
+
+    // A 'sizing' scan-progress event may have arrived before this response —
+    // its empty-state decision was deferred since visibleOrders/hasCompletedFirstScan
+    // weren't trustworthy yet. Re-evaluate it now that real order data is in.
+    if (ReclaimSidebar.state.pendingSizingEvent) {
+      const pending = ReclaimSidebar.state.pendingSizingEvent;
+      ReclaimSidebar.state.pendingSizingEvent = null;
+      maybeShowLargeInboxNotice(pending);
+    }
 
     // During onboarding, store data but don't render — preserve scanning animation
     // until RECLAIM_SCAN_COMPLETE sets hasCompletedFirstScan
@@ -1088,19 +1111,17 @@ window.addEventListener('message', (event) => {
   // Handle scan progress updates
   if (event.data?.type === 'RECLAIM_SCAN_PROGRESS') {
     if (event.data.phase === 'sizing') {
-      // Show the ticking large-inbox timer any time the sidebar is
-      // currently displaying the empty "nothing to show yet" scanning
-      // state — true first-ever onboarding, OR a fresh sidebar session
-      // that hasn't completed a scan yet this session and has no orders
-      // on screen — as long as the backend reports a large, multi-cycle
-      // backlog. Don't fire it if orders are already visible (e.g. a
-      // routine periodic rescan of an already-populated list) — that
-      // case keeps using only the footer status bar, as today.
-      const showingEmptyScanState =
-        ReclaimSidebar.state.visibleOrders.length === 0 && !ReclaimSidebar.state.hasCompletedFirstScan;
-      if (showingEmptyScanState && event.data.large) {
-        showLargeInboxNotice();
+      // The sidebar's own initial order load (RECLAIM_ORDERS_DATA, fetched
+      // independently via fetchReturns()) races this scan-progress push —
+      // both are triggered around sidebar load with no fixed ordering. If
+      // orders haven't loaded yet, visibleOrders/hasCompletedFirstScan are
+      // still session-initial defaults, not a trustworthy signal of whether
+      // this is really an empty inbox — defer the decision until they have.
+      if (!ReclaimSidebar.state.ordersLoaded) {
+        ReclaimSidebar.state.pendingSizingEvent = event.data;
+        return;
       }
+      maybeShowLargeInboxNotice(event.data);
       return;
     }
 
@@ -1318,6 +1339,26 @@ let _largeInboxElapsedSeconds = 0;
  * about a minute of each other (not up to 45 minutes), so the elapsed time
  * shown here reads as genuine scanning time, not inflated by idle gaps.
  */
+/**
+ * Decide whether to show the ticking large-inbox timer, given a 'sizing'-phase
+ * scan-progress event. Only called once ordersLoaded is known true, so
+ * visibleOrders/hasCompletedFirstScan reflect real state, not session defaults.
+ */
+function maybeShowLargeInboxNotice(sizingEventData) {
+  // Show it any time the sidebar is currently displaying the empty "nothing
+  // to show yet" scanning state — true first-ever onboarding, OR a fresh
+  // sidebar session that hasn't completed a scan yet this session and has
+  // no orders on screen — as long as the backend reports a large, multi-cycle
+  // backlog. Don't fire it if orders are already visible (e.g. a routine
+  // periodic rescan of an already-populated list) — that case keeps using
+  // only the footer status bar, as today.
+  const showingEmptyScanState =
+    ReclaimSidebar.state.visibleOrders.length === 0 && !ReclaimSidebar.state.hasCompletedFirstScan;
+  if (showingEmptyScanState && sizingEventData.large) {
+    showLargeInboxNotice();
+  }
+}
+
 function showLargeInboxNotice() {
   if (_largeInboxTimerInterval) return; // already showing
   ReclaimSidebar.state.largeInboxNoticeActive = true;
