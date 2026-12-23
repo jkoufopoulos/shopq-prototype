@@ -247,6 +247,24 @@ function initSharedContext() {
   // Add schema exports to context
   Object.assign(baseContext, schemaExports);
 
+  // Load the generated merchant return-window defaults (DEFAULT_RETURN_WINDOWS,
+  // DEFAULT_RETURN_WINDOW_FALLBACK) -- lifecycle.js reads these as globals
+  // (normally supplied by importScripts loading this file first in
+  // background.js), not as an explicit import, since this is a plain
+  // service-worker script, not a module.
+  const returnWindowsPath = path.resolve(
+    __dirname,
+    '../../modules/pipeline/default-return-windows.generated.js'
+  );
+  const returnWindowsCode = fs.readFileSync(returnWindowsPath, 'utf-8');
+  const returnWindowsWrapped = `
+    ${returnWindowsCode}
+    return { DEFAULT_RETURN_WINDOWS, DEFAULT_RETURN_WINDOW_FALLBACK };
+  `;
+  const returnWindowsFn = new Function(...Object.keys(baseContext), returnWindowsWrapped);
+  const returnWindowsExports = returnWindowsFn(...Object.values(baseContext));
+  Object.assign(baseContext, returnWindowsExports);
+
   // Load linker.js to get extractOrderId and extractTrackingNumber
   const linkerPath = path.resolve(__dirname, '../../modules/pipeline/linker.js');
   const linkerCode = fs.readFileSync(linkerPath, 'utf-8');
@@ -280,6 +298,10 @@ function initSharedContext() {
   baseContext.getAuthToken = async () => null;
   baseContext.getAuthenticatedUserId = async () => 'test-user';
   baseContext.getLastScanState = async () => ({ epoch_ms: 0, internal_date_ms: 0, window_days: 14 });
+  // lifecycle.js reads this from store.js in the real extension (loaded via
+  // importScripts); default stub says "no user override" -- tests that need
+  // a specific user-set window pass their own override via loadModuleFunctions.
+  baseContext.getMerchantRule = async () => null;
   baseContext.isEmailProcessed = async () => false;
   baseContext.markEmailProcessed = async () => {};
   baseContext.upsertOrder = async (o) => o;
