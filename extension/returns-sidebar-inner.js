@@ -987,16 +987,7 @@ function dismissOrder(orderKey) {
 /**
  * Render error state
  */
-function renderError(message) {
-  // Guard: don't clobber the onboarding scan animation or the large-inbox
-  // notice — an error here almost always means a single fetchReturns() call
-  // failed while a scan is still legitimately in progress underneath, and
-  // overwriting that UI would also orphan its running timer.
-  if ((!ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan) ||
-      ReclaimSidebar.state.largeInboxNoticeActive) {
-    return;
-  }
-
+function writeErrorView(message) {
   listView.innerHTML = `
     <div class="empty-state">
       <div class="icon">⚠️</div>
@@ -1009,6 +1000,78 @@ function renderError(message) {
   document.getElementById('retry-btn')?.addEventListener('click', () => {
     window.parent.postMessage({ type: 'RECLAIM_RELOAD_PAGE' }, '*');
   });
+}
+
+function renderError(message) {
+  // Guard: don't clobber the onboarding scan animation or the large-inbox
+  // notice — a transient fetchReturns() error here usually means a single
+  // request failed while a scan is still legitimately in progress underneath,
+  // and overwriting that UI would also orphan its running timer. A genuine
+  // SCAN failure is handled separately by handleScanFailure(), which is NOT
+  // subject to this guard (it writes writeErrorView directly).
+  if ((!ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan) ||
+      ReclaimSidebar.state.largeInboxNoticeActive) {
+    return;
+  }
+
+  writeErrorView(message);
+}
+
+/**
+ * Stop every scan progress indicator and its timers. Safe to call repeatedly.
+ */
+function clearScanIndicators() {
+  refreshBtn.classList.remove('scanning');
+  refreshStatus.textContent = '';
+  if (_scanSubtitleTimer) { clearInterval(_scanSubtitleTimer); _scanSubtitleTimer = null; }
+  stopLargeInboxNotice();
+  clearScanHeartbeat();
+}
+
+/**
+ * A scan failed (threw) or hung (no progress for a long time). Clear the
+ * scanning UI and surface a real error instead of leaving the user on an
+ * indefinite spinner (or, if they already had a list, silently stalling).
+ */
+function handleScanFailure(errorMessage) {
+  clearScanIndicators();
+
+  const onScanView =
+    !ReclaimSidebar.state.hasCompletedFirstScan && ReclaimSidebar.state.visibleOrders.length === 0;
+
+  if (onScanView) {
+    // First/onboarding scan never produced a list — replace the spinner with a
+    // real error + retry. writeErrorView bypasses renderError's in-progress
+    // guard intentionally: here the scan is genuinely over (failed).
+    writeErrorView(errorMessage || 'Scan failed. Please try again.');
+  } else {
+    // User already has a list showing — don't blow it away; just tell them the
+    // refresh failed.
+    showToast('Scan failed — ' + (errorMessage || 'please try again'), 'error', 5000);
+  }
+}
+
+// --- Scan heartbeat: backstop for a scan that neither completes nor fails ---
+// (e.g. the MV3 service worker is killed mid-scan, so no notification is ever
+// sent). Fires only after a long stretch with NO progress at all — reset on
+// every progress message — so a healthy but slow large-inbox scan won't trip it.
+let _scanHeartbeatTimeout = null;
+const SCAN_HEARTBEAT_MS = 180000; // 3 min of total silence = treat as stuck
+
+function startScanHeartbeat() {
+  clearScanHeartbeat();
+  _scanHeartbeatTimeout = setTimeout(() => {
+    _scanHeartbeatTimeout = null;
+    handleScanFailure('Scan timed out. Please try again.');
+  }, SCAN_HEARTBEAT_MS);
+}
+
+function resetScanHeartbeat() {
+  if (_scanHeartbeatTimeout) startScanHeartbeat();
+}
+
+function clearScanHeartbeat() {
+  if (_scanHeartbeatTimeout) { clearTimeout(_scanHeartbeatTimeout); _scanHeartbeatTimeout = null; }
 }
 
 // =============================================================================
@@ -1110,6 +1173,8 @@ window.addEventListener('message', (event) => {
 
   // Handle scan progress updates
   if (event.data?.type === 'RECLAIM_SCAN_PROGRESS') {
+    // Any progress proves the scan is alive — push back the stuck-scan backstop.
+    resetScanHeartbeat();
     if (event.data.phase === 'sizing') {
       // The sidebar's own initial order load (RECLAIM_ORDERS_DATA, fetched
       // independently via fetchReturns()) races this scan-progress push —
@@ -1143,9 +1208,25 @@ window.addEventListener('message', (event) => {
     }
   }
 
+  // Handle scan failure — surface a real error instead of an endless spinner
+  // (or a silently stalled list). Reaches here from SCAN_FAILED_NOTIFICATION
+  // (auto scan threw) or the manual-rescan catch in content.js.
+  if (event.data?.type === 'RECLAIM_SCAN_FAILED') {
+    console.warn('Reclaim Returns: Scan failed', event.data?.error);
+    handleScanFailure(event.data?.error);
+    return;
+  }
+
   // Handle scan complete notification
   if (event.data?.type === 'RECLAIM_SCAN_COMPLETE') {
     console.log('Reclaim Returns: Scan complete', event.data);
+
+    // Defensive: a "complete" that actually carries an error is a failure, not
+    // a success — route it to the failure path rather than the "all clear" one.
+    if (event.data.error) {
+      handleScanFailure(event.data.error);
+      return;
+    }
 
     // Check if this is the first scan during onboarding. Matches the
     // 'sizing'-phase check above: both onboardingCompleted and
@@ -1161,11 +1242,15 @@ window.addEventListener('message', (event) => {
     }
 
     ReclaimSidebar.state.hasCompletedFirstScan = true;
-    refreshBtn.classList.remove('scanning');
-    refreshStatus.textContent = '';
-    // Stop rotating subtitle timer
-    if (_scanSubtitleTimer) { clearInterval(_scanSubtitleTimer); _scanSubtitleTimer = null; }
-    stopLargeInboxNotice();
+    clearScanIndicators();
+
+    // Degraded scan: the backend classifier hit LLM/system errors on some
+    // emails (e.g. a Gemini outage), so this result is incomplete. Say so,
+    // rather than letting a near-empty list read as a confident "no purchases".
+    const classifierErrors = event.data.result?.stats?.classifier_errors || 0;
+    if (classifierErrors > 0) {
+      showToast("Some emails couldn't be checked just now — we'll retry automatically.", 'warning', 6000);
+    }
 
     if (!isOnboarding) {
       // Defer toast until orders data arrives so we can include expiring count
@@ -1309,6 +1394,11 @@ function renderScanningAnimation() {
   `;
   // Hide the bottom status bar during onboarding scan
   refreshStatus.textContent = '';
+
+  // Arm the stuck-scan backstop: if no scan progress arrives for a long stretch
+  // (e.g. the service worker died mid-scan and no completion is ever sent),
+  // fall back to an error+retry instead of spinning forever.
+  startScanHeartbeat();
 
   // Rotate subtitle every 6 seconds
   if (_scanSubtitleTimer) clearInterval(_scanSubtitleTimer);

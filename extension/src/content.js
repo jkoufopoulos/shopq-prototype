@@ -499,7 +499,7 @@ class SidebarController {
         await ctrl._fetchVisibleOrders();
       } catch (err) {
         console.error('Reclaim: Rescan failed:', err);
-        ctrl.postToSidebar({ type: 'RECLAIM_SCAN_COMPLETE', error: err.message });
+        ctrl.postToSidebar({ type: 'RECLAIM_SCAN_FAILED', error: err.message });
       }
     });
 
@@ -645,7 +645,8 @@ async function initializeVisualLayer() {
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message.type !== 'SCAN_COMPLETE_NOTIFICATION' &&
-        message.type !== 'SCAN_PROGRESS_NOTIFICATION') return;
+        message.type !== 'SCAN_PROGRESS_NOTIFICATION' &&
+        message.type !== 'SCAN_FAILED_NOTIFICATION') return;
 
     if (!sidebarController) {
       // Controller not ready yet — queue for replay after init
@@ -664,6 +665,14 @@ async function initializeVisualLayer() {
         result: { stats: message.stats },
       });
       sidebarController._fetchVisibleOrders();
+    }
+
+    if (message.type === 'SCAN_FAILED_NOTIFICATION') {
+      console.warn('Reclaim: Auto-scan failed:', message.error);
+      sidebarController.postToSidebar({
+        type: 'RECLAIM_SCAN_FAILED',
+        error: message.error,
+      });
     }
 
     if (message.type === 'SCAN_PROGRESS_NOTIFICATION') {

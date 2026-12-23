@@ -53,13 +53,20 @@ gcloud run deploy $SERVICE_NAME \
 GOOGLE_API_KEY=${GOOGLE_API_KEY},\
 GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID},\
 RECLAIM_EXTENSION_IDS=${RECLAIM_EXTENSION_IDS},\
-GEMINI_MODEL=gemini-3.8-flash,\
-GEMINI_LOCATION=us-central1,\
+# gemini-helium / global: the Vertex AI "Agent Platform" rebrand retired the
+# version-numbered gemini-X.Y-flash names and moved these models to the
+# `global` location. This matches settings.py / .env.example and the live
+# Cloud Run env verified working 2026-12-20. Do NOT revert to a version-numbered
+# name or a regional location without re-verifying against the live API first —
+# a stale value here silently 404s every LLM call (see the 2026-12-20 outage).
+GEMINI_MODEL=gemini-helium,\
+GEMINI_LOCATION=global,\
 RECLAIM_ENV=production \
   --memory 512Mi \
   --timeout 300s \
   --cpu 1 \
-  --concurrency 10
+  --concurrency 10 \
+  --max-instances 1
 
 echo "✅ Deployment complete!"
 echo ""
