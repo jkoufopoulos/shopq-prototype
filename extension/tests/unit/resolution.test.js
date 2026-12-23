@@ -319,3 +319,67 @@ describe('Resolution - resolveMatchingOrder', () => {
     assertEqual(stats.no_match, 1, 'Tracks no_match');
   });
 });
+
+describe('Resolution - tracking-number conflict guard', () => {
+  // Two genuinely DISTINCT orders of the same product (a reorder), same
+  // merchant, 9 days apart, neither with an order_id, but with DIFFERENT
+  // tracking numbers (proof they are different shipments/orders). Without the
+  // tracking guard, the order-id conflict guard only fires when BOTH have
+  // order_ids, so this falls straight to item-text Jaccard (1.0 here) and
+  // merges — silently dropping one order and its return window.
+  it('does NOT merge two distinct same-item reorders that have different tracking numbers', () => {
+    const existing = {
+      order_key: 'charmin_jan01',
+      normalized_merchant: 'amazon.com',
+      item_summary: 'Charmin Ultra Strong Toilet Paper 6 Mega Rolls',
+      tracking_number: 'TRK-AAA',
+      match_time: '2024-01-01T00:00:00Z',
+    };
+    const newOrder = {
+      order_key: 'charmin_jan10',
+      normalized_merchant: 'amazon.com',
+      item_summary: 'Charmin Ultra Strong Toilet Paper 6 Mega Rolls',
+      tracking_number: 'TRK-BBB',
+      match_time: '2024-01-10T00:00:00Z',
+    };
+    const orders = { charmin_jan01: existing };
+    // Only the existing order's tracking is indexed; the new one's TRK-BBB is
+    // not, so the identity-tracking match can't fire — it falls to fuzzy.
+    const trackingIndex = { 'TRK-AAA': 'charmin_jan01' };
+    const merchantIndex = { 'amazon.com': ['charmin_jan01'] };
+
+    const result = resolution.resolveMatchingOrder(
+      newOrder, orders, {}, trackingIndex, merchantIndex, {}
+    );
+    assertEqual(result, null,
+      'Different tracking numbers mean different orders — must not fuzzy-merge');
+  });
+
+  it('STILL merges same-order emails when only one side has a tracking number', () => {
+    // The order-confirmation email (no tracking yet) and the later shipping
+    // email (tracking T1) of the SAME order, no shared order_id. The guard
+    // only fires when BOTH sides have tracking, so this legitimate same-order
+    // merge must be unaffected.
+    const confirmation = {
+      order_key: 'order_confirm',
+      normalized_merchant: 'boutique.com',
+      item_summary: 'Hand Poured Soy Candle Lavender Vanilla',
+      match_time: '2024-01-01T00:00:00Z',
+    };
+    const shipping = {
+      order_key: 'order_ship',
+      normalized_merchant: 'boutique.com',
+      item_summary: 'Hand Poured Soy Candle Lavender Vanilla',
+      tracking_number: 'T1-ONLY',
+      match_time: '2024-01-03T00:00:00Z',
+    };
+    const orders = { order_confirm: confirmation };
+    const merchantIndex = { 'boutique.com': ['order_confirm'] };
+
+    const result = resolution.resolveMatchingOrder(
+      shipping, orders, {}, {}, merchantIndex, {}
+    );
+    assertEqual(result, 'order_confirm',
+      'One-sided tracking does not block a legit same-order fuzzy merge');
+  });
+});
