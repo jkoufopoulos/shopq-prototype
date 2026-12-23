@@ -273,7 +273,7 @@ class TestReturnFieldExtractor:
         monkeypatch.setattr(
             extractor,
             "_extract_with_llm",
-            lambda *a, **kw: {
+            lambda *_args, **_kwargs: {
                 "merchant_name": "Best Buy",
                 "item_summary": None,
                 "order_number": "BB123456789",
@@ -298,7 +298,7 @@ class TestReturnFieldExtractor:
         monkeypatch.setattr(
             extractor,
             "_extract_with_llm",
-            lambda *a, **kw: {
+            lambda *_args, **_kwargs: {
                 "merchant_name": "Percival",
                 "item_summary": None,
                 "order_number": "PRC987654",
@@ -323,7 +323,7 @@ class TestReturnFieldExtractor:
         monkeypatch.setattr(
             extractor,
             "_extract_with_llm",
-            lambda *a, **kw: {
+            lambda *_args, **_kwargs: {
                 "merchant_name": "Nike",
                 "item_summary": "Nike Air Max 90 - Men's Size 10 - White/Black",
                 "order_number": "C02849371",
