@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from pydantic import Field as PydanticField
 
 from reclaim.config import (
+    GENERIC_ITEM_SUMMARY_PHRASES,
     PIPELINE_BODY_TRUNCATION,
     PIPELINE_DATE_WINDOW_DAYS,
     PIPELINE_DEFAULT_RETURN_DAYS,
@@ -345,7 +346,30 @@ Body:
 
         # Merge results (LLM takes precedence for text fields)
         merchant = llm_fields.get("merchant_name") or self._guess_merchant(from_address, subject)
-        item_summary = llm_fields.get("item_summary") or self._extract_item_summary(subject, body)
+
+        # GitHub issue #5: `llm_fields.get("item_summary") or fallback()` used to
+        # treat "LLM ran and explicitly found no product name" (a legitimate
+        # null the prompt allows) identically to "LLM never ran at all" --
+        # both fell through to a crude subject/body heuristic that produced
+        # exactly the generic boilerplate ("package has been delivered",
+        # "some of the items") the prompt explicitly tells the LLM to avoid.
+        if llm_fields.get("item_summary"):
+            item_summary = llm_fields["item_summary"]
+        elif llm_fields:
+            # LLM ran successfully and explicitly said it couldn't find a
+            # specific product name -- trust that over a heuristic guess.
+            item_summary = "Purchase"
+        else:
+            # LLM never ran (disabled or errored) -- the heuristic fallback
+            # is the best signal available.
+            item_summary = self._extract_item_summary(subject, body)
+
+        # Safety net regardless of which path produced it: never let known
+        # generic boilerplate through as if it were a real product name
+        # (shared with extractor.py's empty-card rejection check, so the
+        # two can't silently disagree on what counts as "generic" again).
+        if item_summary.strip().rstrip(".!").lower() in GENERIC_ITEM_SUMMARY_PHRASES:
+            item_summary = "Purchase"
 
         # Dates - prefer explicit, then LLM, then rules
         order_date = self._parse_date(llm_fields.get("order_date"))

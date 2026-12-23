@@ -259,6 +259,86 @@ class TestReturnFieldExtractor:
         assert return_by == explicit
         assert confidence == ReturnConfidence.EXACT
 
+    def test_github_issue_5_best_buy_exact_reported_scenario(self, extractor, monkeypatch):
+        """GitHub issue #5: Best Buy card showed "package has been delivered"
+        instead of the real product name. Root cause: the LLM correctly
+        returned item_summary=null (couldn't find a specific product name --
+        a legitimate response the prompt explicitly allows), but the old
+        `llm_fields.get("item_summary") or fallback()` logic couldn't tell
+        that apart from "the LLM never ran", so it always fell through to a
+        crude subject/body-scraping heuristic that produced exactly this
+        generic boilerplate.
+        """
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *a, **kw: {
+                "merchant_name": "Best Buy",
+                "item_summary": None,
+                "order_number": "BB123456789",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@bestbuy.com",
+            subject="Your package has been delivered",
+            body="Your package has been delivered. Track your order anytime at bestbuy.com.",
+            merchant_domain="bestbuy.com",
+        )
+
+        assert fields.item_summary == "Purchase"
+        assert "delivered" not in fields.item_summary.lower()
+
+    def test_github_issue_5_percival_exact_reported_scenario(self, extractor, monkeypatch):
+        """GitHub issue #5: Percival card showed "some of the items" instead
+        of the real product name -- same root cause as the Best Buy case,
+        different generic phrase."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *a, **kw: {
+                "merchant_name": "Percival",
+                "item_summary": None,
+                "order_number": "PRC987654",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@percival.co",
+            subject="Your order is on its way",
+            body="Hi, some of the items in your order are on their way.",
+            merchant_domain="percival.co",
+        )
+
+        assert fields.item_summary == "Purchase"
+        assert "some of the items" not in fields.item_summary.lower()
+
+    def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
+        """Sanity check: when the LLM finds a real product name, it must
+        still pass straight through -- only the null/generic-text cases
+        should be redirected to the honest placeholder."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *a, **kw: {
+                "merchant_name": "Nike",
+                "item_summary": "Nike Air Max 90 - Men's Size 10 - White/Black",
+                "order_number": "C02849371",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@nike.com",
+            subject="Your Nike order has shipped",
+            body="Your Nike Air Max 90 - Men's Size 10 - White/Black has shipped.",
+            merchant_domain="nike.com",
+        )
+
+        assert fields.item_summary == "Nike Air Max 90 - Men's Size 10 - White/Black"
+
 
 # =============================================================================
 # Full Pipeline Integration Tests
