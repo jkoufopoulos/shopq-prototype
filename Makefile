@@ -35,8 +35,18 @@ fmt:
 lint:
 	@uv run ruff format --check .
 	@uv run ruff check .
-	# Extension lint (pnpm or npm) only if package.json exists
-	$(call maybe_run, [ -f "$(EXT_PKG)" ] && (pnpm --prefix $(EXT_DIR) lint || npm --prefix $(EXT_DIR) run lint) || true,extension:lint)
+	# Extension lint only if package.json exists. Uses --if-present since no
+	# "lint" script or eslint config exists yet (eslint is an installed
+	# devDependency but was never wired up -- separate known gap, not fixed
+	# here). --if-present no-ops cleanly until that's addressed, rather than
+	# erroring (missing script) or silently swallowing a real failure
+	# (the old `|| true` pattern did the latter).
+	@if [ -f "$(EXT_PKG)" ]; then \
+		echo "▶ extension:lint"; \
+		npm --prefix $(EXT_DIR) run lint --if-present; \
+	else \
+		echo "⏭  extension:lint: (skipped)"; \
+	fi
 
 typecheck:
 	@uv run mypy reclaim
@@ -44,8 +54,14 @@ typecheck:
 test:
 	# Python tests (pytest via uv)
 	$(call maybe_run, test -n "$(PY_DIRS)" && PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest -q,pytest)
-	# Extension tests
-	$(call maybe_run, [ -f "$(EXT_PKG)" ] && (pnpm --prefix $(EXT_DIR) test || npm --prefix $(EXT_DIR) test) || true,extension:test)
+	# Extension tests only if package.json exists -- a real test failure
+	# must propagate (no `|| true` swallowing it into a false-green build).
+	@if [ -f "$(EXT_PKG)" ]; then \
+		echo "▶ extension:test"; \
+		npm --prefix $(EXT_DIR) test; \
+	else \
+		echo "⏭  extension:test: (skipped)"; \
+	fi
 
 ci: lint typecheck test
 	@echo "✅ ci completed (see skipped lines above if parts of the tree are absent)"
