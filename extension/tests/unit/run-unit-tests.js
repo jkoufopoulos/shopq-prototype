@@ -398,6 +398,7 @@ async function runAllTests() {
 
   const testFiles = [
     'config.test.js',
+    'crypto.test.js',
     'store.test.js',
     'refresh.test.js',
     'filter.test.js',
