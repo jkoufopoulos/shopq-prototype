@@ -695,6 +695,11 @@ async function scanPurchases(options = {}) {
     orders_created: 0,
     orders_cancelled: 0,
     errors: 0,
+    // Emails the backend classifier dropped due to an LLM/system error rather
+    // than a genuine "not returnable" decision. Non-zero means some emails
+    // couldn't actually be checked (e.g. a Gemini outage) — surfaced to the UI
+    // so a degraded scan isn't shown as a confident "no purchases".
+    classifier_errors: 0,
     capped: false,
   };
 
@@ -856,6 +861,7 @@ async function scanPurchases(options = {}) {
           const chunkCards = batchResponse.cards || [];
           batchCards.push(...chunkCards);
           stats.orders_created += batchResponse.stats?.cards_created || 0;
+          stats.classifier_errors += batchResponse.stats?.classifier_errors || 0;
 
           // Store results immediately so cards appear progressively
           // upsertOrder() preserves user-initiated statuses (returned/dismissed)
@@ -994,4 +1000,5 @@ async function scanPurchases(options = {}) {
  * @property {number} stats.orders_created
  * @property {number} stats.orders_cancelled
  * @property {number} stats.errors
+ * @property {number} stats.classifier_errors - emails the backend couldn't classify due to an LLM/system error
  */

@@ -119,6 +119,13 @@ class ExtractStats(BaseModel):
     rejected_classifier: int
     rejected_empty: int
     cards_extracted: int
+    # Subset of rejected_classifier that were SYSTEM errors (LLM call failed),
+    # not genuine "not returnable" decisions. Surfaced so the extension can tell
+    # a real "no purchases" result apart from an LLM outage silently dropping
+    # every email (the 2026-12-20 Gemini outage looked like an empty inbox
+    # precisely because this was invisible). See returnability_classifier.py's
+    # llm_error_reject path.
+    classifier_errors: int = 0
 
 
 class ExtractResponse(BaseModel):
@@ -180,6 +187,7 @@ async def extract_emails(
             rejected_classifier=0,
             rejected_empty=0,
             cards_extracted=0,
+            classifier_errors=0,
         )
 
         result_items: list[ExtractResultItem] = []
@@ -191,6 +199,13 @@ async def extract_emails(
                     stats.rejected_filter += 1
                 elif result.stage_reached == ExtractionStage.CLASSIFIER:
                     stats.rejected_classifier += 1
+                    # Distinguish a system failure (LLM call errored) from a
+                    # genuine "not returnable" decision. The classifier encodes
+                    # the former as a `llm_error_reject` reason (see
+                    # returnability_classifier.py); rejected_at_classifier
+                    # prefixes it with "classifier:".
+                    if result.rejection_reason and "llm_error_reject" in result.rejection_reason:
+                        stats.classifier_errors += 1
                 else:
                     stats.rejected_empty += 1
 

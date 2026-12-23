@@ -177,6 +177,20 @@ async function triggerScan(window_days, trigger) {
 
   } catch (error) {
     console.error(REFRESH_LOG_PREFIX, 'SCAN_FAILED', trigger, error.message);
+
+    // Tell the Gmail tab the scan failed so the sidebar can clear its scanning
+    // animation and show a real error + retry, instead of being stuck on an
+    // indefinite spinner. Without this, an automatic first scan that throws
+    // (OAuth denied, backend down) sends NO notification at all — the catch at
+    // the onGmailLoad()/handleAlarm() call sites only logs — so the onboarding
+    // spinner, cleared only by SCAN_COMPLETE, would spin forever.
+    if (refreshState.gmailTabId) {
+      chrome.tabs.sendMessage(refreshState.gmailTabId, {
+        type: 'SCAN_FAILED_NOTIFICATION',
+        error: error.message,
+        trigger,
+      }).catch(() => {}); // Tab may not exist anymore
+    }
     throw error;
 
   } finally {

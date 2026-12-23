@@ -79,6 +79,10 @@ async function processEmailBatch(emails) {
       rejected_empty: data.stats.rejected_empty,
       cards_created: data.stats.cards_extracted,
       cards_merged: 0,
+      // Subset of rejected_classifier that were LLM/system errors, not genuine
+      // "not returnable" decisions — lets the scan surface a degraded result
+      // instead of a false "no purchases" during an LLM outage.
+      classifier_errors: data.stats.classifier_errors || 0,
     },
   };
 }
