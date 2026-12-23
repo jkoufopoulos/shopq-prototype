@@ -85,8 +85,8 @@ initializeRefreshSystem();
 const MESSAGE_RATE_LIMIT = {
   maxMessages: CONFIG.MESSAGE_RATE_LIMIT_MAX,
   windowMs: CONFIG.MESSAGE_RATE_LIMIT_WINDOW_MS,
-  counters: new Map(),   // Map<senderId, { count: number, windowStart: number }>
-  cleanupInterval: null, // Interval for cleanup
+  counters: new Map(), // Map<senderId, { count: number, windowStart: number }>
+  lastCleanup: 0,      // epoch ms of the last opportunistic sweep below
 };
 
 /**
@@ -97,6 +97,21 @@ const MESSAGE_RATE_LIMIT = {
 function checkMessageRateLimit(sender) {
   const now = Date.now();
   const senderId = sender.tab?.id ?? sender.url ?? 'unknown';
+
+  // Lazy cleanup, triggered by message traffic rather than a setInterval: a
+  // service worker can be killed and restarted at any time, and a bare timer
+  // doesn't survive that — it would silently stop firing with no error. This
+  // sweep needs no persistence (a restart just starts a fresh Map), so it
+  // doesn't need chrome.alarms either.
+  if (now - MESSAGE_RATE_LIMIT.lastCleanup >= MESSAGE_RATE_LIMIT.windowMs * 2) {
+    const expiredThreshold = now - MESSAGE_RATE_LIMIT.windowMs * 2;
+    for (const [id, entry] of MESSAGE_RATE_LIMIT.counters) {
+      if (entry.windowStart < expiredThreshold) {
+        MESSAGE_RATE_LIMIT.counters.delete(id);
+      }
+    }
+    MESSAGE_RATE_LIMIT.lastCleanup = now;
+  }
 
   let entry = MESSAGE_RATE_LIMIT.counters.get(senderId);
 
@@ -118,23 +133,6 @@ function checkMessageRateLimit(sender) {
     remaining: MESSAGE_RATE_LIMIT.maxMessages - entry.count,
   };
 }
-
-/**
- * SEC-017: Clean up old rate limit entries periodically.
- */
-function cleanupRateLimitCounters() {
-  const now = Date.now();
-  const expiredThreshold = now - (MESSAGE_RATE_LIMIT.windowMs * 2);
-
-  for (const [senderId, entry] of MESSAGE_RATE_LIMIT.counters) {
-    if (entry.windowStart < expiredThreshold) {
-      MESSAGE_RATE_LIMIT.counters.delete(senderId);
-    }
-  }
-}
-
-// Run cleanup every 10 seconds
-MESSAGE_RATE_LIMIT.cleanupInterval = setInterval(cleanupRateLimitCounters, 10000);
 
 /**
  * SEC-008: Validate message sender is from a trusted source.

@@ -462,6 +462,17 @@ function initializeRefreshSystem() {
     }
   });
 
+  // refreshState.lastScanEnd is also in-memory and resets to 0 on every SW
+  // restart, even though the real last-scan time already exists in durable
+  // storage. Without this, shouldScan()/isLastScanStale() would treat a
+  // just-scanned user as stale after any restart, triggering an unnecessary
+  // extra full scan.
+  getLastScanState().then((state) => {
+    if (state.epoch_ms) {
+      refreshState.lastScanEnd = state.epoch_ms;
+    }
+  });
+
   console.log(REFRESH_LOG_PREFIX, 'INITIALIZED');
 }
 
