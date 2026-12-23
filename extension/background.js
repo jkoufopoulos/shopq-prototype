@@ -38,6 +38,9 @@ importScripts(
   'modules/storage/store.js',
   // Pipeline: Domain filter (P1) + Lifecycle/deadline computation (P8)
   'modules/pipeline/filter.js',
+  // Generated from config/merchant_rules.yaml (npm run generate:return-windows)
+  // -- must load before lifecycle.js, which reads DEFAULT_RETURN_WINDOWS.
+  'modules/pipeline/default-return-windows.generated.js',
   'modules/pipeline/lifecycle.js',
   // Sync: Scanner & Refresh
   'modules/sync/scanner.js',

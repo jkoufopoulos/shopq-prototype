@@ -29,35 +29,13 @@ const LIFECYCLE_LOG_PREFIX = '[ReturnWatch:Lifecycle]';
 // CONSTANTS
 // ============================================================
 
-/**
- * Default return windows for major retailers (used when no rule set).
- * These are conservative estimates - users should set their own rules.
- */
-const DEFAULT_RETURN_WINDOWS = {
-  'amazon.com': 30,
-  'target.com': 90,
-  'walmart.com': 90,
-  'bestbuy.com': 15,
-  'costco.com': 90,  // Note: Costco is in blocklist for groceries, but may have other purchases
-  'nordstrom.com': 365,
-  'zappos.com': 365,
-  'rei.com': 365,
-  'llbean.com': 365,
-  'kohls.com': 180,
-  'macys.com': 90,
-  'sephora.com': 60,
-  'ulta.com': 60,
-  'homedepot.com': 90,
-  'lowes.com': 90,
-  'wayfair.com': 30,
-  'ikea.com': 365,
-  'gap.com': 30,
-  'oldnavy.com': 30,
-  'bananarepublic.com': 30,
-  'athleta.com': 60,
-  'nike.com': 60,
-  'adidas.com': 60,
-};
+// Default return windows (days + anchor) for known merchants, generated
+// from config/merchant_rules.yaml -- see
+// modules/pipeline/default-return-windows.generated.js (loaded just before
+// this file; defines DEFAULT_RETURN_WINDOWS and DEFAULT_RETURN_WINDOW_FALLBACK).
+// Do not hand-maintain a second copy here -- that's exactly what caused this
+// table to silently drift from the backend's merchant_rules.yaml (confirmed:
+// nordstrom.com, kohls.com, macys.com, sephora.com, adidas.com all disagreed).
 
 // ============================================================
 // DATE UTILITIES
@@ -99,16 +77,32 @@ function daysBetween(startDate, endDate) {
 /**
  * Get the anchor date for computing return deadline.
  *
- * Priority:
+ * If a merchant-specific anchor preference is known (from
+ * merchant_rules.yaml, e.g. Kohl's return window counts from the purchase
+ * date, not delivery), that field is preferred first -- matching the
+ * backend's _compute_return_by_date logic in field_extractor.py, which
+ * reads the same YAML. Falls back to the generic priority chain when no
+ * merchant-specific preference is known, or when the preferred field is
+ * missing on this particular order.
+ *
+ * Generic priority (no merchant preference, or preferred field missing):
  * 1. delivery_date (best - actual confirmed delivery, most retailers start clock here)
  * 2. estimated_delivery_date (good - estimated delivery from order confirmation)
  * 3. ship_date (fallback)
  * 4. purchase_date (last resort)
  *
  * @param {Order} order
+ * @param {'delivery'|'order'|undefined} anchorPreference - merchant's preferred anchor type, if known
  * @returns {{anchor_date: string|null, anchor_type: 'delivery' | 'estimated_delivery' | 'ship' | 'purchase' | null}}
  */
-function getAnchorDate(order) {
+function getAnchorDate(order, anchorPreference) {
+  // Merchant explicitly anchors to order/purchase date (not delivery) --
+  // honor that even if a delivery_date happens to also be known, since the
+  // policy counts from purchase date regardless.
+  if (anchorPreference === 'order' && order.purchase_date) {
+    return { anchor_date: order.purchase_date, anchor_type: 'purchase' };
+  }
+
   // Actual confirmed delivery date (from delivery confirmation email)
   if (order.delivery_date) {
     return { anchor_date: order.delivery_date, anchor_type: 'delivery' };
@@ -131,35 +125,25 @@ function getAnchorDate(order) {
 }
 
 /**
- * Get return window days for an order.
- *
- * Priority:
- * 1. Order's explicit return_window_days
- * 2. User-set merchant rule
- * 3. Default return window for known retailers
- * 4. null (unknown)
+ * Look up the merchant-specific return rule (days + anchor preference) for
+ * an order's merchant domain. Consults the user's own override first (day
+ * count only -- no anchor preference stored client-side today, so the
+ * default table's anchor is used alongside a user day-count override),
+ * then the generated defaults table sourced from merchant_rules.yaml.
  *
  * @param {Order} order
- * @returns {Promise<number|null>}
+ * @returns {Promise<{days: number, anchor: 'delivery'|'order'}|null>}
  */
-async function getReturnWindowDays(order) {
-  // 1. Order has explicit window
-  if (order.return_window_days) {
-    return order.return_window_days;
-  }
+async function getMerchantReturnRule(order) {
+  const userDays = await getMerchantRule(order.merchant_domain);
+  const defaultRule = DEFAULT_RETURN_WINDOWS[order.merchant_domain];
 
-  // 2. Check merchant rules
-  const merchantRule = await getMerchantRule(order.merchant_domain);
-  if (merchantRule !== null) {
-    return merchantRule;
+  if (userDays !== null) {
+    return { days: userDays, anchor: (defaultRule || DEFAULT_RETURN_WINDOW_FALLBACK).anchor };
   }
-
-  // 3. Check default windows
-  const defaultWindow = DEFAULT_RETURN_WINDOWS[order.merchant_domain];
-  if (defaultWindow) {
-    return defaultWindow;
+  if (defaultRule) {
+    return defaultRule;
   }
-
   return null;
 }
 
@@ -181,9 +165,12 @@ async function computeReturnByDate(order) {
     };
   }
 
-  // Get anchor date and window days for estimated deadline
-  const { anchor_date, anchor_type } = getAnchorDate(order);
-  const window_days = await getReturnWindowDays(order);
+  // Look up the merchant rule once so the anchor preference and window days
+  // used together are always consistent with each other (not two
+  // independent lookups that could each pick a different source).
+  const rule = order.return_window_days ? null : await getMerchantReturnRule(order);
+  const { anchor_date, anchor_type } = getAnchorDate(order, rule?.anchor);
+  const window_days = order.return_window_days || rule?.days || null;
 
   // Priority 2: Window + anchor date
   if (window_days && anchor_date) {
