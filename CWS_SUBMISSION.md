@@ -15,15 +15,31 @@ Everything needed before uploading to the Chrome Web Store.
 - [x] XSS prevention: `escapeHtml()` on all user-controlled content
 - [x] Message sender validation (`isTrustedSender()`)
 - [x] Rate limiting on message handlers
-- [x] Onboarding page on first install
+- [x] In-sidebar onboarding wizard on first install (see `returns-sidebar-inner.js`)
 - [x] Privacy policy in repo (`PRIVACY_POLICY.md`) and hosted (`docs/index.html`)
 
 ---
 
 ## GCP / OAuth Setup
 
+- [ ] **⚠️ Restricted-scope security assessment (CASA) — resolve this FIRST**
+  - `gmail.readonly` is a Google-restricted scope. Apps requesting restricted
+    scopes must complete an annual third-party security assessment (CASA),
+    assigned to assurance level AL1/AL2 based on Google's own risk evaluation
+    (user count, scopes, other signals) — not a simple fixed threshold.
+  - Reclaim's architecture sends email content off-device to our own backend
+    for Gemini extraction (transient, not persisted) — this is the kind of
+    "restricted data reaching a third-party server" pattern third-party CASA
+    guides describe as triggering the requirement. When required, CASA
+    typically takes 4–12+ weeks, which changes any near-term ship date.
+  - Google's Trust & Safety team only confirms whether it applies *after* you
+    submit the OAuth consent screen for verification — this isn't resolvable
+    by reading docs alone. Submit for verification early specifically to get
+    this answer, not after everything else is ready.
+  - Sources: [OAuth Verification Requirements](https://support.google.com/cloud/answer/13463073), [Security Assessment Requirements](https://support.google.com/cloud/answer/13465431)
+
 - [ ] **OAuth consent screen in production mode**
-  - Go to [GCP Console → APIs & Services → OAuth consent screen](https://console.cloud.google.com/apis/credentials/consent?project=shopq-467118)
+  - Go to [GCP Console → APIs & Services → OAuth consent screen](https://console.cloud.google.com/apis/credentials/consent?project=relaim)
   - Must be "In production" (not "Testing") — CWS reviewers won't be in your test users list
   - Verify scopes listed: `gmail.readonly`, `userinfo.profile`
 
@@ -54,7 +70,7 @@ Everything needed before uploading to the Chrome Web Store.
 - [ ] **Screenshots** (1280x800 or 640x400, PNG or JPG, 2-5 images)
   1. Gmail sidebar showing return cards list
   2. Return card detail view with deadline and evidence
-  3. Onboarding page
+  3. In-sidebar onboarding wizard
   4. (Optional) Popup showing active returns count
   5. (Optional) Expiring-soon notification
 
@@ -118,7 +134,8 @@ zip -r ../reclaim-extension.zip . \
   -x "tests/*"
 ```
 
-- [ ] Verify zip contains: `manifest.json`, `background.js`, `popup.html`, `popup.js`, `onboarding.html`, `onboarding.js`, `returns-sidebar.html`, `returns-sidebar-inner.js`, `theme.css`, `theme-sync.js`, `pageWorld.js`, `styles.css`, `dist/`, `icons/`, `modules/`
+- [ ] Verify zip contains: `manifest.json`, `background.js`, `popup.html`, `popup.js`, `returns-sidebar.html`, `returns-sidebar-inner.js`, `theme.css`, `theme-sync.js`, `pageWorld.js`, `styles.css`, `dist/`, `icons/`, `modules/`
+  (`onboarding.html`/`onboarding.js` no longer exist — onboarding is now an in-sidebar wizard, see `returns-sidebar-inner.js`)
 - [ ] Verify zip does NOT contain: `node_modules/`, `src/`, test files, config files
 
 ---

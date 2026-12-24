@@ -147,11 +147,18 @@ async function triggerScan(window_days, trigger) {
       skipPersistence: true, // Don't save to backend DB — sidebar reads from IndexedDB
     });
 
-    if (effective_window_days === SCAN_WINDOWS.FULL && !result.stats.capped) {
+    if (result.stats.capped) {
+      // Any capped result means there's more backlog to work through,
+      // regardless of what the stale backfillComplete flag said coming in
+      // (e.g. it may have been set true by an earlier scan that completed
+      // uncapped before the backlog grew past the per-cycle limit again).
+      // Re-engage backfill mode so subsequent triggers are forced to the
+      // full window and the fast chaining alarm keeps making progress.
+      await setBackfillComplete(false);
+      await startBackfillAlarm();
+    } else if (effective_window_days === SCAN_WINDOWS.FULL) {
       await setBackfillComplete(true);
       stopBackfillAlarm();
-    } else if (!backfillComplete) {
-      await startBackfillAlarm();
     }
 
     refreshState.lastScanEnd = Date.now();
@@ -170,6 +177,20 @@ async function triggerScan(window_days, trigger) {
 
   } catch (error) {
     console.error(REFRESH_LOG_PREFIX, 'SCAN_FAILED', trigger, error.message);
+
+    // Tell the Gmail tab the scan failed so the sidebar can clear its scanning
+    // animation and show a real error + retry, instead of being stuck on an
+    // indefinite spinner. Without this, an automatic first scan that throws
+    // (OAuth denied, backend down) sends NO notification at all — the catch at
+    // the onGmailLoad()/handleAlarm() call sites only logs — so the onboarding
+    // spinner, cleared only by SCAN_COMPLETE, would spin forever.
+    if (refreshState.gmailTabId) {
+      chrome.tabs.sendMessage(refreshState.gmailTabId, {
+        type: 'SCAN_FAILED_NOTIFICATION',
+        error: error.message,
+        trigger,
+      }).catch(() => {}); // Tab may not exist anymore
+    }
     throw error;
 
   } finally {
@@ -426,6 +447,9 @@ function initializeRefreshSystem() {
   // Scan on Gmail page load
   chrome.tabs.onUpdated.addListener(handleTabUpdated);
 
+  // Scan when a Gmail tab gains focus
+  chrome.tabs.onActivated.addListener(handleTabActivated);
+
   // Tab removal listener for state cleanup
   chrome.tabs.onRemoved.addListener(handleTabRemoved);
 
@@ -449,6 +473,17 @@ function initializeRefreshSystem() {
   getBackfillComplete().then((complete) => {
     if (!complete) {
       startBackfillAlarm();
+    }
+  });
+
+  // refreshState.lastScanEnd is also in-memory and resets to 0 on every SW
+  // restart, even though the real last-scan time already exists in durable
+  // storage. Without this, shouldScan()/isLastScanStale() would treat a
+  // just-scanned user as stale after any restart, triggering an unnecessary
+  // extra full scan.
+  getLastScanState().then((state) => {
+    if (state.epoch_ms) {
+      refreshState.lastScanEnd = state.epoch_ms;
     }
   });
 

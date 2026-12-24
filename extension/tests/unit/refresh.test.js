@@ -56,16 +56,47 @@ describe('Refresh - triggerScan backfill window override', () => {
   });
 
   it('does not mark backfill complete when the cycle was capped', async () => {
-    let setCompleteCalled = false;
+    let setCompleteCalledWith = 'not called';
     const refresh = loadModuleFunctions('modules/sync/refresh.js', {
       getBackfillComplete: async () => false,
-      setBackfillComplete: async () => { setCompleteCalled = true; },
+      setBackfillComplete: async (value) => { setCompleteCalledWith = value; },
       scanPurchases: async () => ({ success: true, stats: { capped: true } }),
     });
 
     await refresh.triggerScan(3, 'periodic');
 
-    assert(!setCompleteCalled, 'Does not flip backfillComplete while still capped');
+    assertEqual(setCompleteCalledWith, false,
+      'Re-arms backfillComplete to false while still capped (idempotent here since it was already false)');
+  });
+
+  it('re-arms a stale backfillComplete=true flag when a later scan comes back capped', async () => {
+    // Regression test: a scan can complete uncapped (flipping the flag true)
+    // before the backlog later grows past the per-cycle cap again (e.g. the
+    // Gemini-outage scenario — scans completed "uncapped" by volume while
+    // silently producing zero real orders). A subsequent capped result must
+    // re-arm the flag so backfill chaining resumes, not stay silently stuck.
+    let setCompleteCalledWith = 'not called';
+    let alarmStarted = false;
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      setBackfillComplete: async (value) => { setCompleteCalledWith = value; },
+      scanPurchases: async () => ({ success: true, stats: { capped: true } }),
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: {
+          create: () => { alarmStarted = true; },
+          clear: () => {},
+          get: async () => null,
+        },
+        tabs: { get: async () => ({}), sendMessage: async () => {} },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    await refresh.triggerScan(30, 'manual');
+
+    assertEqual(setCompleteCalledWith, false, 'Resets the stale true flag back to false');
+    assert(alarmStarted, 'Starts the backfill alarm so chaining resumes');
   });
 });
 
@@ -219,6 +250,7 @@ describe('Refresh - backfill alarm', () => {
         tabs: {
           query: (filter, callback) => callback([]),
           onUpdated: { addListener: () => {} },
+          onActivated: { addListener: () => {} },
           onRemoved: { addListener: () => {} },
         },
         runtime: { id: 'test-extension-id' },
@@ -249,6 +281,7 @@ describe('Refresh - backfill alarm', () => {
         tabs: {
           query: (filter, callback) => callback([]),
           onUpdated: { addListener: () => {} },
+          onActivated: { addListener: () => {} },
           onRemoved: { addListener: () => {} },
         },
         runtime: { id: 'test-extension-id' },
@@ -260,5 +293,47 @@ describe('Refresh - backfill alarm', () => {
 
     const backfillAlarm = alarmCreates.find((a) => a.name === 'returnwatch_backfill_scan');
     assert(!backfillAlarm, 'Does not start the backfill alarm when backfill is already complete');
+  });
+});
+
+describe('Refresh - fail loud on scan failure', () => {
+  it('sends SCAN_FAILED_NOTIFICATION to the Gmail tab when a scan throws', async () => {
+    const sent = [];
+    const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+      getBackfillComplete: async () => true,
+      setBackfillComplete: async () => {},
+      // The scan itself fails (e.g. OAuth denied, backend down).
+      scanPurchases: async () => { throw new Error('backend down'); },
+      chrome: {
+        storage: { local: { get: async () => ({}), set: async () => {} } },
+        alarms: { create: () => {}, clear: () => {}, get: async () => null, onAlarm: { addListener: () => {} } },
+        tabs: {
+          get: async () => ({}),
+          sendMessage: async (tabId, msg) => { sent.push({ tabId, msg }); },
+          // Synchronous callback so initializeRefreshSystem() sets gmailTabId
+          // before we drive the scan — no scan side-effect of its own.
+          query: (filter, callback) => callback([{ id: 99 }]),
+          onUpdated: { addListener: () => {} },
+          onActivated: { addListener: () => {} },
+          onRemoved: { addListener: () => {} },
+        },
+        runtime: { id: 'test-extension-id' },
+      },
+    });
+
+    // Register a known Gmail tab so the failure notification has a destination.
+    refresh.initializeRefreshSystem();
+
+    let threw = false;
+    try {
+      await refresh.triggerScan(60, 'gmail_load');
+    } catch (e) {
+      threw = true;
+    }
+
+    assert(threw, 'triggerScan still re-throws so callers see the failure');
+    const failed = sent.filter((s) => s.msg?.type === 'SCAN_FAILED_NOTIFICATION' && s.tabId === 99);
+    assert(failed.length >= 1, 'Notifies the Gmail tab so the sidebar can show an error instead of spinning forever');
+    assert(failed[0].msg.error === 'backend down', 'Includes the failure reason');
   });
 });

@@ -186,7 +186,11 @@ function initSharedContext() {
     btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
     fetch: async () => ({ ok: false }),
     chrome: {
-      storage: { local: { get: async () => ({}), set: async () => {} } },
+      storage: {
+        // crypto.js's getEncryptionKey() persists key material here.
+        local: { get: async () => ({}), set: async () => {} },
+        session: { get: async () => ({}), set: async () => {} },
+      },
       alarms: { create: () => {}, clear: () => {}, get: async () => null },
       tabs: { get: async () => ({}), sendMessage: async () => {} },
       runtime: { id: 'test-extension-id' },
@@ -243,6 +247,24 @@ function initSharedContext() {
   // Add schema exports to context
   Object.assign(baseContext, schemaExports);
 
+  // Load the generated merchant return-window defaults (DEFAULT_RETURN_WINDOWS,
+  // DEFAULT_RETURN_WINDOW_FALLBACK) -- lifecycle.js reads these as globals
+  // (normally supplied by importScripts loading this file first in
+  // background.js), not as an explicit import, since this is a plain
+  // service-worker script, not a module.
+  const returnWindowsPath = path.resolve(
+    __dirname,
+    '../../modules/pipeline/default-return-windows.generated.js'
+  );
+  const returnWindowsCode = fs.readFileSync(returnWindowsPath, 'utf-8');
+  const returnWindowsWrapped = `
+    ${returnWindowsCode}
+    return { DEFAULT_RETURN_WINDOWS, DEFAULT_RETURN_WINDOW_FALLBACK };
+  `;
+  const returnWindowsFn = new Function(...Object.keys(baseContext), returnWindowsWrapped);
+  const returnWindowsExports = returnWindowsFn(...Object.values(baseContext));
+  Object.assign(baseContext, returnWindowsExports);
+
   // Load linker.js to get extractOrderId and extractTrackingNumber
   const linkerPath = path.resolve(__dirname, '../../modules/pipeline/linker.js');
   const linkerCode = fs.readFileSync(linkerPath, 'utf-8');
@@ -276,6 +298,10 @@ function initSharedContext() {
   baseContext.getAuthToken = async () => null;
   baseContext.getAuthenticatedUserId = async () => 'test-user';
   baseContext.getLastScanState = async () => ({ epoch_ms: 0, internal_date_ms: 0, window_days: 14 });
+  // lifecycle.js reads this from store.js in the real extension (loaded via
+  // importScripts); default stub says "no user override" -- tests that need
+  // a specific user-set window pass their own override via loadModuleFunctions.
+  baseContext.getMerchantRule = async () => null;
   baseContext.isEmailProcessed = async () => false;
   baseContext.markEmailProcessed = async () => {};
   baseContext.upsertOrder = async (o) => o;
@@ -310,6 +336,19 @@ function loadModuleFunctions(modulePath, overrides = {}) {
 
   // Get shared context with constants and utilities, then layer overrides on top
   const context = { ...initSharedContext(), ...overrides };
+
+  // Load crypto.js fresh against the merged context (not baked into the memoized
+  // shared context) — it depends on chrome.storage.local, which varies per-test
+  // via `overrides`. Binding it once at shared-context-init time would freeze its
+  // `chrome` reference to the default no-op stub regardless of per-test overrides.
+  const cryptoPath = path.resolve(__dirname, '../../modules/storage/crypto.js');
+  const cryptoCode = fs.readFileSync(cryptoPath, 'utf-8');
+  const cryptoWrapped = `
+    ${cryptoCode}
+    return { encryptOrder, decryptOrder, encryptOrderEmail, decryptOrderEmail };
+  `;
+  const cryptoFn = new Function(...Object.keys(context), cryptoWrapped);
+  Object.assign(context, cryptoFn(...Object.values(context)));
 
   // Build wrapper that captures defined functions
   const wrappedCode = `
@@ -359,6 +398,7 @@ async function runAllTests() {
 
   const testFiles = [
     'config.test.js',
+    'crypto.test.js',
     'store.test.js',
     'refresh.test.js',
     'filter.test.js',

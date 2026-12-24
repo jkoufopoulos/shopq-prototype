@@ -119,6 +119,73 @@ describe('P8: Lifecycle - getAnchorDate', () => {
     assertEqual(result.anchor_date, null, 'Returns null');
     assertEqual(result.anchor_type, null, 'Type is null');
   });
+
+  it('honors an order-anchored merchant preference over delivery_date', () => {
+    // A merchant whose policy counts from purchase date (e.g. Kohl's) should
+    // use purchase_date even when delivery_date is also known -- the policy
+    // doesn't care when the package arrived.
+    const order = {
+      delivery_date: '2024-01-20',
+      purchase_date: '2024-01-10',
+    };
+    const result = lifecycle.getAnchorDate(order, 'order');
+    assertEqual(result.anchor_date, '2024-01-10', 'Uses purchase_date, not delivery_date');
+    assertEqual(result.anchor_type, 'purchase', 'Type is purchase');
+  });
+
+  it('falls back to the generic chain if order-anchored but purchase_date is missing', () => {
+    const order = {
+      delivery_date: '2024-01-20',
+    };
+    const result = lifecycle.getAnchorDate(order, 'order');
+    assertEqual(result.anchor_date, '2024-01-20', 'Falls back to delivery_date');
+    assertEqual(result.anchor_type, 'delivery', 'Type is delivery');
+  });
+});
+
+describe('P8: Lifecycle - computeReturnByDate (merchant-aware anchor)', () => {
+  it('regression: kohls.com (order-anchored, 90 days) uses purchase_date even with delivery_date known', async () => {
+    // Real bug this locks in: DEFAULT_RETURN_WINDOWS used to be a hand-maintained
+    // copy that hardcoded kohls.com at 180 days with no anchor awareness at all
+    // (always preferred delivery_date). The generated table (sourced from
+    // config/merchant_rules.yaml) says 90 days, anchored to the order/purchase
+    // date -- this must actually be honored, not just present in the table.
+    const order = {
+      merchant_domain: 'kohls.com',
+      purchase_date: '2024-01-01',
+      delivery_date: '2024-01-08', // present, but must NOT be used as the anchor
+    };
+    const result = await lifecycle.computeReturnByDate(order);
+    assertEqual(result.return_by_date, '2024-03-31', '90 days from purchase_date (2024-01-01), not delivery_date');
+    assertEqual(result.deadline_confidence, 'estimated', 'Confidence is estimated');
+  });
+
+  it('regression: nordstrom.com (delivery-anchored, 45 days) uses delivery_date', async () => {
+    // Companion case: a delivery-anchored merchant should keep using
+    // delivery_date as before -- this fix must not flip the default for
+    // merchants that were already correct.
+    const order = {
+      merchant_domain: 'nordstrom.com',
+      purchase_date: '2024-01-01',
+      delivery_date: '2024-01-08',
+    };
+    const result = await lifecycle.computeReturnByDate(order);
+    assertEqual(result.return_by_date, '2024-02-22', '45 days from delivery_date (2024-01-08)');
+    assertEqual(result.deadline_confidence, 'estimated', 'Confidence is estimated');
+  });
+
+  it('a user-set merchant rule overrides the default day count but keeps the default anchor', async () => {
+    const lifecycleWithUserRule = loadModuleFunctions('modules/pipeline/lifecycle.js', {
+      getMerchantRule: async (domain) => (domain === 'kohls.com' ? 30 : null),
+    });
+    const order = {
+      merchant_domain: 'kohls.com',
+      purchase_date: '2024-01-01',
+      delivery_date: '2024-01-08',
+    };
+    const result = await lifecycleWithUserRule.computeReturnByDate(order);
+    assertEqual(result.return_by_date, '2024-01-31', '30 user-set days from purchase_date (kohls.com is order-anchored)');
+  });
 });
 
 describe('P8: Lifecycle - getDaysRemaining', () => {

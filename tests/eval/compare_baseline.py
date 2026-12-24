@@ -149,10 +149,7 @@ def print_comparison(
         print("  " + "!" * 56)
         print(f"    baseline tag:   {baseline_tag!r} ({n_base} case(s))")
         print(f"    candidate tag:  {candidate_tag!r} ({n_cand} case(s))")
-        print(
-            "    The baseline was generated with a different --tag/case filter "
-            "than this run."
-        )
+        print("    The baseline was generated with a different --tag/case filter than this run.")
         print(
             "    The overall/per-tag pass-rate deltas below compare DIFFERENT "
             "populations and are NOT meaningful."

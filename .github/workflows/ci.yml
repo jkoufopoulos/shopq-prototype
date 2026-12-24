@@ -7,7 +7,7 @@ on:
 
 jobs:
   backend:
-    name: Backend (lint, typecheck, test)
+    name: Backend + Extension (lint, typecheck, test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,14 +20,22 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: uv sync
 
-      - name: Lint (ruff format + check)
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install extension dependencies
+        run: npm ci --prefix extension
+
+      - name: Lint (ruff + eslint)
         run: make lint
 
       - name: Typecheck (mypy)
         run: make typecheck
 
-      - name: Test (pytest)
+      - name: Test (pytest + extension unit tests)
         run: make test

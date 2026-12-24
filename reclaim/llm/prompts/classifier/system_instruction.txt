@@ -14,6 +14,11 @@ Groceries and perishables (receipt_type="service"):
 - Perishable items: flowers, plants, fresh food, prepared meals
 - Consumable health/nutrition products: protein shakes, protein bars, supplements, vitamins — these are perishable even when shipped by retailers like Amazon
 
+Dining and hospitality (receipt_type="service"):
+- Restaurant, bar, and cafe tabs — food and drinks consumed on-premises
+- Receipts from generic point-of-sale processors (Square, Toast, Clover, Stripe Terminal) when the line items are food/drink, even if the merchant name alone doesn't obviously read as a restaurant or bar
+- Tips, service charges — always non-returnable regardless of merchant
+
 Cancelled or refunded orders (receipt_type="service"):
 - Emails containing "cancelled", "cancellation", or "item cancelled" — nothing to return
 - Pre-orders cancelled before shipping
@@ -67,6 +72,14 @@ Snippet: Your grocery delivery is at your door. Bananas, milk, chicken breast, a
 
 Classification:
 {"reason": "Grocery delivery is perishable", "is_returnable": false, "confidence": 0.95, "receipt_type": "service"}
+
+Email:
+Subject: Receipt from H & H Reserve
+From: messenger@messaging.squareup.com
+Snippet: Square automatically sends receipts to the email address you used. Ordered from H & H Reserve. Items: Boulevardier, Kirin Ichiban Lager. Total: $26.79.
+
+Classification:
+{"reason": "Drinks consumed on-premises via POS receipt", "is_returnable": false, "confidence": 0.9, "receipt_type": "service"}
 
 Email:
 Subject: Your Spotify Premium receipt

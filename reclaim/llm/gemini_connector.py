@@ -69,7 +69,7 @@ class GeminiConnector:
         # Read env vars fresh (settings.py may have stale values if loaded
         # before dotenv).
         project = os.getenv("GOOGLE_CLOUD_PROJECT") or GOOGLE_CLOUD_PROJECT
-        location = os.getenv("GEMINI_LOCATION", "") or GEMINI_LOCATION or "us-central1"
+        location = os.getenv("GEMINI_LOCATION", "") or GEMINI_LOCATION or "global"
 
         vertex_error: Exception | None = None
         try:
@@ -89,8 +89,10 @@ class GeminiConnector:
             google.auth.default()
 
             vertexai.init(project=project, location=location)
-            kwargs = {"system_instruction": system_instruction} if system_instruction else {}
-            model = GenerativeModel(GEMINI_MODEL, **kwargs)
+            model = GenerativeModel(
+                GEMINI_MODEL,
+                system_instruction=system_instruction if system_instruction else None,
+            )
             self._backend = "vertexai"
 
             logger.info(
@@ -119,12 +121,14 @@ class GeminiConnector:
                 )
 
             genai.configure(api_key=api_key)
-            kwargs = {"system_instruction": system_instruction} if system_instruction else {}
-            model = genai.GenerativeModel(GEMINI_MODEL, **kwargs)
+            genai_model = genai.GenerativeModel(
+                GEMINI_MODEL,
+                system_instruction=system_instruction if system_instruction else None,
+            )
             self._backend = "genai"
 
             logger.info("Initialized Gemini model (google-generativeai): model=%s", GEMINI_MODEL)
-            return model
+            return genai_model
 
         except ImportError as e:
             raise LLMError(
@@ -154,7 +158,7 @@ class GeminiConnector:
 
         model = self._get_model(system_instruction)
 
-        generation_config = {
+        generation_config: dict[str, object] = {
             "temperature": temperature,
             "max_output_tokens": max_output_tokens,
         }

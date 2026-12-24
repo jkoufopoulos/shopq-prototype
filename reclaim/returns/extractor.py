@@ -20,7 +20,12 @@ from typing import Any
 
 import yaml
 
-from reclaim.config import LLM_MAX_WORKERS, PIPELINE_MIN_BODY_CHARS
+from reclaim.config import (
+    GENERIC_ITEM_SUMMARY_PHRASES,
+    LLM_MAX_WORKERS,
+    PIPELINE_DEFAULT_RETURN_DAYS,
+    PIPELINE_MIN_BODY_CHARS,
+)
 from reclaim.infrastructure.llm_budget import check_budget, record_llm_call
 from reclaim.observability.logging import get_logger
 from reclaim.observability.telemetry import counter, log_event
@@ -196,7 +201,7 @@ class ReturnableReceiptExtractor:
         self.merchant_rules = self._load_merchant_rules(merchant_rules_path)
 
         # Initialize pipeline stages
-        self.domain_filter = MerchantDomainFilter(merchant_rules_path)
+        self.domain_filter = MerchantDomainFilter(merchant_rules=self.merchant_rules)
         self.returnability_classifier = ReturnabilityClassifier()
         self.field_extractor = ReturnFieldExtractor(self.merchant_rules)
 
@@ -366,44 +371,10 @@ class ReturnableReceiptExtractor:
 
         # Reject cards with no identifiable content (no item and no order number,
         # or item_summary is just a generic email phrase echoing the subject line)
-        _generic = frozenset(
-            {
-                # Order confirmation phrases
-                "thanks for your order",
-                "thank you for your order",
-                "your order has been placed",
-                "order confirmation",
-                "your order",
-                # Delivery notification phrases
-                "package has been delivered",
-                "your package has been delivered",
-                "your package was delivered",
-                "your delivery is complete",
-                "delivery notification",
-                "delivered",
-                # Shipping notification phrases
-                "your order has shipped",
-                "your order has been shipped",
-                "your package is on the way",
-                "out for delivery",
-                "shipped",
-                # Additional delivery/shipping variants
-                "in transit",
-                "on the way",
-                "order received",
-                # Post-prefix-stripped variants (fallback extractor strips
-                # "Your ", "Order ", "Shipping ", "Delivery " prefixes)
-                "has shipped",
-                "has been shipped",
-                "has been delivered",
-                "was delivered",
-                "has been placed",
-                "is on the way",
-                "confirmation",
-            }
-        )
         item_text = (card.item_summary or "").strip().rstrip(".!").lower()
-        if not card.order_number and (not card.item_summary or item_text in _generic):
+        if not card.order_number and (
+            not card.item_summary or item_text in GENERIC_ITEM_SUMMARY_PHRASES
+        ):
             counter("returns.extraction.rejected_empty_card")
             logger.info(
                 "EMPTY CARD REJECTED: merchant=%s - no item_summary or order_number",
@@ -836,7 +807,7 @@ class ReturnableReceiptExtractor:
                 domain = (card.merchant_domain or "").lower()
                 rule = merchants.get(domain) or merchants.get("_default")
                 if rule:
-                    days = rule.get("days", 30)
+                    days = rule.get("days", PIPELINE_DEFAULT_RETURN_DAYS)
                     card.return_by_date = card.delivery_date + timedelta(days=days)
                     card.confidence = ReturnConfidence.ESTIMATED
                     logger.info(

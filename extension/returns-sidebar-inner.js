@@ -27,11 +27,14 @@ window.ReclaimSidebar = {
     currentDetailOrder: null,
     isEnriching: false,
     hasCompletedFirstScan: false,
+    ordersLoaded: false, // true once the sidebar's own RECLAIM_ORDERS_DATA response has landed
+    pendingSizingEvent: null, // a 'sizing'-phase scan-progress event received before ordersLoaded
     demoMode: false,
     expiredAccordionOpen: false,
     returnedAccordionOpen: false,
     isEditingDate: false,
     pendingScanToast: null, // deferred toast data from scan complete (shown after orders load)
+    largeInboxNoticeActive: false, // true while the big ticking-timer notice (not just the footer bar) is showing
     // Onboarding
     onboardingCompleted: true, // assume true; flipped to false after async storage check
     onboardingWizardStep: 0,   // 0=inactive, 1-4=wizard steps
@@ -224,24 +227,6 @@ function escapeHtml(text) {
 }
 
 /**
- * Sanitize a URL to prevent javascript: and other dangerous protocols (SEC-001)
- * Only allows http:, https:, and mailto: protocols
- * @param {string} url - Untrusted URL to sanitize
- * @returns {string} Safe URL or empty string if dangerous
- */
-function sanitizeUrl(url) {
-  if (!url || typeof url !== 'string') return '';
-  const trimmed = url.trim().toLowerCase();
-  // Only allow safe protocols
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:')) {
-    return url; // Return original (preserving case)
-  }
-  // Block javascript:, data:, vbscript:, etc.
-  console.warn('Reclaim: Blocked unsafe URL:', url.substring(0, 50));
-  return '';
-}
-
-/**
  * Format a date for display
  */
 function formatDate(dateStr) {
@@ -339,7 +324,7 @@ function renderListView() {
     if (!ReclaimSidebar.state.hasCompletedFirstScan) {
       listView.innerHTML = `
         <div class="empty-state">
-          <div class="icon">🔍</div>
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
           <p><strong>Finding return windows...</strong></p>
           <p style="font-size: 13px;">Scanning your emails for recent purchases.</p>
         </div>
@@ -347,7 +332,7 @@ function renderListView() {
     } else {
       listView.innerHTML = `
         <div class="empty-state">
-          <div class="icon">📦</div>
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
           <p><strong>No returns to track</strong></p>
           <p style="font-size: 13px;">When you make purchases, they'll appear here with their return deadlines.</p>
         </div>
@@ -392,7 +377,7 @@ function renderListView() {
       <div class="expired-accordion">
         <button class="expired-accordion-header" id="expired-accordion-toggle">
           <span class="expired-accordion-title">
-            <span class="expired-icon">📦</span>
+            <span class="expired-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
             Expired (${expired.length})
           </span>
           ${chevronIcon}
@@ -480,26 +465,32 @@ function renderOrderCard(order, isReturned = false) {
   let dateText = 'No deadline';
   let dateClass = '';
   let urgentBadge = '';
+  let urgencyClass = 'safe';
 
   if (order.return_by_date) {
     if (daysUntil < 0) {
       dateText = 'Expired';
       dateClass = 'urgent';
-      urgentBadge = '<span class="urgent-badge critical"><span class="dot"></span>Expired</span>';
+      urgencyClass = 'critical';
+      urgentBadge = '<span class="urgent-badge critical">Expired</span>';
     } else if (daysUntil === 0) {
       dateText = 'Due today!';
       dateClass = 'urgent';
-      urgentBadge = '<span class="urgent-badge critical"><span class="dot"></span>Today!</span>';
+      urgencyClass = 'critical';
+      urgentBadge = '<span class="urgent-badge critical">Today!</span>';
     } else if (daysUntil <= ReclaimSidebar.config.CRITICAL_DAYS) {
       dateText = `${daysUntil} day${daysUntil === 1 ? '' : 's'} left`;
       dateClass = 'urgent';
-      urgentBadge = `<span class="urgent-badge critical"><span class="dot"></span>${daysUntil} day${daysUntil === 1 ? '' : 's'}</span>`;
+      urgencyClass = 'critical';
+      urgentBadge = `<span class="urgent-badge critical">${daysUntil} day${daysUntil === 1 ? '' : 's'} left</span>`;
     } else if (daysUntil <= ReclaimSidebar.config.EXPIRING_SOON_DAYS) {
       dateText = `${daysUntil} days left`;
       dateClass = '';
-      urgentBadge = `<span class="urgent-badge warning"><span class="dot"></span>${daysUntil} days</span>`;
+      urgencyClass = 'expiring';
+      urgentBadge = `<span class="urgent-badge warning">${daysUntil} days left</span>`;
     } else {
       dateText = `Due ${formatDate(order.return_by_date)}`;
+      urgencyClass = 'safe';
     }
   } else if (order.deadline_confidence === 'unknown') {
     dateText = 'Deadline unknown';
@@ -508,6 +499,35 @@ function renderOrderCard(order, isReturned = false) {
 
   let cardClass = isCritical ? 'critical' : (isExpiring ? 'expiring' : '');
   if (isExpired) cardClass += ' expired';
+
+  // Once a return is expired or returned, "% of window elapsed" stops
+  // meaning anything — show a flat, muted, fully-filled bar (a settled
+  // state) instead of a proportional fill that invites "why isn't this
+  // 100% if it's expired?" when the underlying date math doesn't line up
+  // exactly with the day-granularity expiry check above.
+  const isSettled = isExpired || isReturned;
+  const barClass = isSettled ? 'settled' : urgencyClass;
+  let barPercent = 100;
+  if (!isSettled) {
+    // Progress bar: how much of the return window has already elapsed.
+    // Falls back to a 30-day-window heuristic when purchase_date is missing.
+    barPercent = 50;
+    if (order.purchase_date && order.return_by_date) {
+      const purchaseMs = new Date(order.purchase_date).getTime();
+      const dueMs = new Date(order.return_by_date).getTime();
+      const totalMs = dueMs - purchaseMs;
+      if (totalMs > 0) {
+        barPercent = Math.max(4, Math.min(100, ((Date.now() - purchaseMs) / totalMs) * 100));
+      }
+    } else if (daysUntil !== null && daysUntil >= 0) {
+      barPercent = Math.max(4, Math.min(100, 100 - (daysUntil / 30) * 100));
+    }
+  }
+
+  // Merchant names sometimes come back wrapped in literal quotes from
+  // extraction (e.g. `"Amazon.com"`) — skip leading punctuation so the
+  // avatar shows a real letter instead of a stray quote mark.
+  const avatarInitial = (order.merchant_display_name || '').match(/[A-Za-z0-9]/)?.[0]?.toUpperCase() || '?';
 
   // Icons for buttons
   const trashIcon = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>`;
@@ -524,14 +544,18 @@ function renderOrderCard(order, isReturned = false) {
 
   return `
     <div class="return-card ${cardClass} ${isReturned ? 'returned' : ''}" data-id="${escapeHtml(order.order_key)}" data-returned="${isReturned}">
-      <div class="card-header">
-        <span class="merchant">${escapeHtml(order.merchant_display_name)}</span>
-        ${statusBadge || urgentBadge}
-      </div>
-      <div class="item-summary">${escapeHtml(order.item_summary)}</div>
-      <div class="card-footer">
-        <span class="return-date ${dateClass}">${dateText}</span>
-        <div class="card-actions">${actionButtons}</div>
+      <div class="merchant-avatar ${isSettled ? 'settled' : urgencyClass}">${escapeHtml(avatarInitial)}</div>
+      <div class="card-body">
+        <div class="card-header">
+          <span class="merchant">${escapeHtml(order.merchant_display_name)}</span>
+          ${statusBadge || urgentBadge}
+        </div>
+        <div class="item-summary">${escapeHtml(order.item_summary)}</div>
+        ${isSettled ? '' : `<div class="progress-bar"><div class="progress-bar-fill ${barClass}" style="width:${barPercent}%"></div></div>`}
+        <div class="card-footer">
+          <span class="return-date ${dateClass}">${dateText}</span>
+          <div class="card-actions">${actionButtons}</div>
+        </div>
       </div>
     </div>
   `;
@@ -864,6 +888,7 @@ async function fetchReturns() {
     window.parent.postMessage({ type: 'RECLAIM_GET_ORDERS' }, '*');
   } catch (error) {
     console.error('Reclaim Returns: Failed to request orders:', error);
+    showToast('Failed to load returns', 'error');
     renderError('Failed to load returns');
   }
 }
@@ -946,6 +971,7 @@ async function updateOrderStatus(orderKey, newStatus) {
     fetchReturns();
   } catch (error) {
     console.error('Reclaim Returns: Failed to update status:', error);
+    showToast('Failed to update order status', 'error');
   }
 }
 
@@ -961,7 +987,7 @@ function dismissOrder(orderKey) {
 /**
  * Render error state
  */
-function renderError(message) {
+function writeErrorView(message) {
   listView.innerHTML = `
     <div class="empty-state">
       <div class="icon">⚠️</div>
@@ -974,6 +1000,78 @@ function renderError(message) {
   document.getElementById('retry-btn')?.addEventListener('click', () => {
     window.parent.postMessage({ type: 'RECLAIM_RELOAD_PAGE' }, '*');
   });
+}
+
+function renderError(message) {
+  // Guard: don't clobber the onboarding scan animation or the large-inbox
+  // notice — a transient fetchReturns() error here usually means a single
+  // request failed while a scan is still legitimately in progress underneath,
+  // and overwriting that UI would also orphan its running timer. A genuine
+  // SCAN failure is handled separately by handleScanFailure(), which is NOT
+  // subject to this guard (it writes writeErrorView directly).
+  if ((!ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan) ||
+      ReclaimSidebar.state.largeInboxNoticeActive) {
+    return;
+  }
+
+  writeErrorView(message);
+}
+
+/**
+ * Stop every scan progress indicator and its timers. Safe to call repeatedly.
+ */
+function clearScanIndicators() {
+  refreshBtn.classList.remove('scanning');
+  refreshStatus.textContent = '';
+  if (_scanSubtitleTimer) { clearInterval(_scanSubtitleTimer); _scanSubtitleTimer = null; }
+  stopLargeInboxNotice();
+  clearScanHeartbeat();
+}
+
+/**
+ * A scan failed (threw) or hung (no progress for a long time). Clear the
+ * scanning UI and surface a real error instead of leaving the user on an
+ * indefinite spinner (or, if they already had a list, silently stalling).
+ */
+function handleScanFailure(errorMessage) {
+  clearScanIndicators();
+
+  const onScanView =
+    !ReclaimSidebar.state.hasCompletedFirstScan && ReclaimSidebar.state.visibleOrders.length === 0;
+
+  if (onScanView) {
+    // First/onboarding scan never produced a list — replace the spinner with a
+    // real error + retry. writeErrorView bypasses renderError's in-progress
+    // guard intentionally: here the scan is genuinely over (failed).
+    writeErrorView(errorMessage || 'Scan failed. Please try again.');
+  } else {
+    // User already has a list showing — don't blow it away; just tell them the
+    // refresh failed.
+    showToast('Scan failed — ' + (errorMessage || 'please try again'), 'error', 5000);
+  }
+}
+
+// --- Scan heartbeat: backstop for a scan that neither completes nor fails ---
+// (e.g. the MV3 service worker is killed mid-scan, so no notification is ever
+// sent). Fires only after a long stretch with NO progress at all — reset on
+// every progress message — so a healthy but slow large-inbox scan won't trip it.
+let _scanHeartbeatTimeout = null;
+const SCAN_HEARTBEAT_MS = 180000; // 3 min of total silence = treat as stuck
+
+function startScanHeartbeat() {
+  clearScanHeartbeat();
+  _scanHeartbeatTimeout = setTimeout(() => {
+    _scanHeartbeatTimeout = null;
+    handleScanFailure('Scan timed out. Please try again.');
+  }, SCAN_HEARTBEAT_MS);
+}
+
+function resetScanHeartbeat() {
+  if (_scanHeartbeatTimeout) startScanHeartbeat();
+}
+
+function clearScanHeartbeat() {
+  if (_scanHeartbeatTimeout) { clearTimeout(_scanHeartbeatTimeout); _scanHeartbeatTimeout = null; }
 }
 
 // =============================================================================
@@ -1008,6 +1106,16 @@ window.addEventListener('message', (event) => {
   // Handle unified visible orders
   if (event.data?.type === 'RECLAIM_ORDERS_DATA') {
     ReclaimSidebar.state.visibleOrders = event.data.orders || [];
+    ReclaimSidebar.state.ordersLoaded = true;
+
+    // A 'sizing' scan-progress event may have arrived before this response —
+    // its empty-state decision was deferred since visibleOrders/hasCompletedFirstScan
+    // weren't trustworthy yet. Re-evaluate it now that real order data is in.
+    if (ReclaimSidebar.state.pendingSizingEvent) {
+      const pending = ReclaimSidebar.state.pendingSizingEvent;
+      ReclaimSidebar.state.pendingSizingEvent = null;
+      maybeShowLargeInboxNotice(pending);
+    }
 
     // During onboarding, store data but don't render — preserve scanning animation
     // until RECLAIM_SCAN_COMPLETE sets hasCompletedFirstScan
@@ -1065,24 +1173,34 @@ window.addEventListener('message', (event) => {
 
   // Handle scan progress updates
   if (event.data?.type === 'RECLAIM_SCAN_PROGRESS') {
+    // Any progress proves the scan is alive — push back the stuck-scan backstop.
+    resetScanHeartbeat();
     if (event.data.phase === 'sizing') {
-      const stillOnboardingScan =
-        !ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan;
-      if (stillOnboardingScan && event.data.large) {
-        showLargeInboxNotice();
+      // The sidebar's own initial order load (RECLAIM_ORDERS_DATA, fetched
+      // independently via fetchReturns()) races this scan-progress push —
+      // both are triggered around sidebar load with no fixed ordering. If
+      // orders haven't loaded yet, visibleOrders/hasCompletedFirstScan are
+      // still session-initial defaults, not a trustworthy signal of whether
+      // this is really an empty inbox — defer the decision until they have.
+      if (!ReclaimSidebar.state.ordersLoaded) {
+        ReclaimSidebar.state.pendingSizingEvent = event.data;
+        return;
       }
+      maybeShowLargeInboxNotice(event.data);
       return;
     }
 
-    // During onboarding, suppress the bottom status bar — the scanning animation is enough
-    if (!ReclaimSidebar.state.onboardingCompleted) return;
+    // Suppress the bottom status bar's live text whenever a richer
+    // in-list progress indicator (the onboarding scanning animation, or
+    // the large-inbox notice) is already showing — one indicator is enough.
+    if (!ReclaimSidebar.state.onboardingCompleted || ReclaimSidebar.state.largeInboxNoticeActive) return;
 
     const { checked, processed, found, pending } = event.data;
-    let progressText = 'Scanning...';
+    let progressText = 'Scanning…';
     if (typeof checked === 'number' && typeof found === 'number') {
-      progressText = `Scanning... checked ${checked} emails, found ${found} purchase${found === 1 ? '' : 's'}`;
+      progressText = `${checked} checked · ${found} found`;
     } else if (typeof pending === 'number') {
-      progressText = `Processing ${pending} email${pending === 1 ? '' : 's'}...`;
+      progressText = `Processing ${pending}…`;
     }
     refreshStatus.textContent = progressText;
     if (!refreshBtn.classList.contains('scanning')) {
@@ -1090,9 +1208,25 @@ window.addEventListener('message', (event) => {
     }
   }
 
+  // Handle scan failure — surface a real error instead of an endless spinner
+  // (or a silently stalled list). Reaches here from SCAN_FAILED_NOTIFICATION
+  // (auto scan threw) or the manual-rescan catch in content.js.
+  if (event.data?.type === 'RECLAIM_SCAN_FAILED') {
+    console.warn('Reclaim Returns: Scan failed', event.data?.error);
+    handleScanFailure(event.data?.error);
+    return;
+  }
+
   // Handle scan complete notification
   if (event.data?.type === 'RECLAIM_SCAN_COMPLETE') {
     console.log('Reclaim Returns: Scan complete', event.data);
+
+    // Defensive: a "complete" that actually carries an error is a failure, not
+    // a success — route it to the failure path rather than the "all clear" one.
+    if (event.data.error) {
+      handleScanFailure(event.data.error);
+      return;
+    }
 
     // Check if this is the first scan during onboarding. Matches the
     // 'sizing'-phase check above: both onboardingCompleted and
@@ -1108,11 +1242,15 @@ window.addEventListener('message', (event) => {
     }
 
     ReclaimSidebar.state.hasCompletedFirstScan = true;
-    refreshBtn.classList.remove('scanning');
-    refreshStatus.textContent = '';
-    // Stop rotating subtitle timer
-    if (_scanSubtitleTimer) { clearInterval(_scanSubtitleTimer); _scanSubtitleTimer = null; }
-    stopLargeInboxNotice();
+    clearScanIndicators();
+
+    // Degraded scan: the backend classifier hit LLM/system errors on some
+    // emails (e.g. a Gemini outage), so this result is incomplete. Say so,
+    // rather than letting a near-empty list read as a confident "no purchases".
+    const classifierErrors = event.data.result?.stats?.classifier_errors || 0;
+    if (classifierErrors > 0) {
+      showToast("Some emails couldn't be checked just now — we'll retry automatically.", 'warning', 6000);
+    }
 
     if (!isOnboarding) {
       // Defer toast until orders data arrives so we can include expiring count
@@ -1257,6 +1395,11 @@ function renderScanningAnimation() {
   // Hide the bottom status bar during onboarding scan
   refreshStatus.textContent = '';
 
+  // Arm the stuck-scan backstop: if no scan progress arrives for a long stretch
+  // (e.g. the service worker died mid-scan and no completion is ever sent),
+  // fall back to an error+retry instead of spinning forever.
+  startScanHeartbeat();
+
   // Rotate subtitle every 6 seconds
   if (_scanSubtitleTimer) clearInterval(_scanSubtitleTimer);
   _scanSubtitleTimer = setInterval(() => {
@@ -1286,8 +1429,29 @@ let _largeInboxElapsedSeconds = 0;
  * about a minute of each other (not up to 45 minutes), so the elapsed time
  * shown here reads as genuine scanning time, not inflated by idle gaps.
  */
+/**
+ * Decide whether to show the ticking large-inbox timer, given a 'sizing'-phase
+ * scan-progress event. Only called once ordersLoaded is known true, so
+ * visibleOrders/hasCompletedFirstScan reflect real state, not session defaults.
+ */
+function maybeShowLargeInboxNotice(sizingEventData) {
+  // Show it any time the sidebar is currently displaying the empty "nothing
+  // to show yet" scanning state — true first-ever onboarding, OR a fresh
+  // sidebar session that hasn't completed a scan yet this session and has
+  // no orders on screen — as long as the backend reports a large, multi-cycle
+  // backlog. Don't fire it if orders are already visible (e.g. a routine
+  // periodic rescan of an already-populated list) — that case keeps using
+  // only the footer status bar, as today.
+  const showingEmptyScanState =
+    ReclaimSidebar.state.visibleOrders.length === 0 && !ReclaimSidebar.state.hasCompletedFirstScan;
+  if (showingEmptyScanState && sizingEventData.large) {
+    showLargeInboxNotice();
+  }
+}
+
 function showLargeInboxNotice() {
   if (_largeInboxTimerInterval) return; // already showing
+  ReclaimSidebar.state.largeInboxNoticeActive = true;
 
   if (_scanSubtitleTimer) {
     clearInterval(_scanSubtitleTimer);
@@ -1321,6 +1485,7 @@ function showLargeInboxNotice() {
  * Stop the large-inbox timer. Safe to call even if it was never started.
  */
 function stopLargeInboxNotice() {
+  ReclaimSidebar.state.largeInboxNoticeActive = false;
   if (_largeInboxTimerInterval) {
     clearInterval(_largeInboxTimerInterval);
     _largeInboxTimerInterval = null;

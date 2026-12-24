@@ -695,12 +695,18 @@ async function scanPurchases(options = {}) {
     orders_created: 0,
     orders_cancelled: 0,
     errors: 0,
+    // Emails the backend classifier dropped due to an LLM/system error rather
+    // than a genuine "not returnable" decision. Non-zero means some emails
+    // couldn't actually be checked (e.g. a Gemini outage) — surfaced to the UI
+    // so a degraded scan isn't shown as a confident "no purchases".
+    classifier_errors: 0,
     capped: false,
   };
 
   // ---- Phase 1: Collect emails that pass local filter ----
   const emailsForBackend = [];
   const emailMetas = [];
+  let liveChecked = 0;
 
   for (const messageId of allMessageIds) {
     // Cap the expensive half of this loop (full body fetch + backend
@@ -713,6 +719,18 @@ async function scanPurchases(options = {}) {
       stats.capped = true;
       break;
     }
+
+    // Live progress during the slow per-message loop (metadata + body
+    // fetch, including any rate-limit retries) — without this, the status
+    // bar shows a frozen total (stats.total never changes here) for
+    // however long this loop takes, then jumps once batch-sending starts.
+    liveChecked++;
+    broadcastScanProgress({
+      phase: 'processing',
+      checked: liveChecked,
+      total: stats.total,
+      found: 0,
+    });
 
     try {
       // Get message metadata
@@ -807,7 +825,7 @@ async function scanPurchases(options = {}) {
 
   broadcastScanProgress({
     phase: 'processing',
-    checked: stats.total,
+    checked: liveChecked,
     pending: emailsForBackend.length,
     found: 0,
   });
@@ -843,6 +861,7 @@ async function scanPurchases(options = {}) {
           const chunkCards = batchResponse.cards || [];
           batchCards.push(...chunkCards);
           stats.orders_created += batchResponse.stats?.cards_created || 0;
+          stats.classifier_errors += batchResponse.stats?.classifier_errors || 0;
 
           // Store results immediately so cards appear progressively
           // upsertOrder() preserves user-initiated statuses (returned/dismissed)
@@ -867,7 +886,7 @@ async function scanPurchases(options = {}) {
 
           broadcastScanProgress({
             phase: 'processing',
-            checked: stats.total,
+            checked: liveChecked,
             processed: stats.processed,
             found: batchCards.length,
           });
@@ -981,4 +1000,5 @@ async function scanPurchases(options = {}) {
  * @property {number} stats.orders_created
  * @property {number} stats.orders_cancelled
  * @property {number} stats.errors
+ * @property {number} stats.classifier_errors - emails the backend couldn't classify due to an LLM/system error
  */

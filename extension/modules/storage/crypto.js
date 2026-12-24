@@ -2,8 +2,16 @@
  * SEC-009: Encryption utilities for chrome.storage data protection
  *
  * Uses Web Crypto API for AES-GCM encryption of sensitive data.
- * Key is derived from a user-specific seed stored in chrome.storage.session
- * (ephemeral, cleared when browser closes).
+ * Key material is stored in chrome.storage.local (durable) so it survives
+ * service-worker restarts, browser restarts, and extension reloads -- the
+ * encrypted data itself lives in chrome.storage.local too, and losing the
+ * key independently of the data it protects means permanent, silent
+ * decryption failure for every previously-encrypted field. Storing the key
+ * alongside the ciphertext weakens protection against an attacker who
+ * already has full access to the browser profile's disk, but that's the
+ * realistic threat model for client-side-only encryption with no external
+ * secret -- it still protects against casual disk/export scraping, which
+ * is what this guards against.
  */
 
 const CRYPTO_LOG_PREFIX = '[ReturnWatch:Crypto]';
@@ -13,12 +21,12 @@ const IV_LENGTH = 12; // 96 bits for GCM
 
 /**
  * Get or create the encryption key.
- * Key material is stored in chrome.storage.session (ephemeral).
+ * Key material is stored in chrome.storage.local (durable).
  * @returns {Promise<CryptoKey>}
  */
 async function getEncryptionKey() {
-  // Try to get existing key material from session storage
-  const result = await chrome.storage.session.get(KEY_STORAGE_KEY);
+  // Try to get existing key material from durable storage
+  const result = await chrome.storage.local.get(KEY_STORAGE_KEY);
 
   let keyMaterial;
   if (result[KEY_STORAGE_KEY]) {
@@ -27,8 +35,10 @@ async function getEncryptionKey() {
   } else {
     // Generate new key material
     keyMaterial = crypto.getRandomValues(new Uint8Array(32));
-    // Store in session (cleared when browser closes)
-    await chrome.storage.session.set({
+    // Persist so it survives service-worker restarts, browser restarts,
+    // and extension reloads -- otherwise every previously-encrypted field
+    // becomes permanently undecryptable the moment the key is lost.
+    await chrome.storage.local.set({
       [KEY_STORAGE_KEY]: Array.from(keyMaterial),
     });
     console.log(CRYPTO_LOG_PREFIX, 'Generated new encryption key');
@@ -119,6 +129,17 @@ async function encryptSensitiveFields(obj, sensitiveFields) {
 
   const result = { ...obj };
   for (const field of sensitiveFields) {
+    // Never re-encrypt a field that is already encrypted. A field ends up
+    // ciphertext-with-flag when decryptSensitiveFields() FAILED to decrypt it
+    // (it deliberately keeps the ciphertext + `_encrypted: true` rather than
+    // dropping data). upsertOrder() decrypts and re-encrypts the whole orders
+    // map on every write, so without this guard a single un-decryptable entry
+    // would be double-encrypted on the next write of ANY order — and since the
+    // code only ever decrypts once, that plaintext becomes unrecoverable and
+    // the corruption spreads map-wide.
+    if (result[`${field}_encrypted`]) {
+      continue;
+    }
     if (result[field] !== undefined && result[field] !== null) {
       const value = typeof result[field] === 'string'
         ? result[field]

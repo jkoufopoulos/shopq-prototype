@@ -42,23 +42,34 @@ class MerchantDomainFilter:
     Keyword/domain constants live in filter_data.py.
     """
 
-    def __init__(self, merchant_rules_path: Path | None = None):
+    def __init__(
+        self,
+        merchant_rules_path: Path | None = None,
+        merchant_rules: dict | None = None,
+    ):
         """
         Initialize filter with merchant rules.
 
         Args:
             merchant_rules_path: Path to merchant_rules.yaml.
-                                 If None, uses default location.
+                                 If None, uses default location. Ignored if
+                                 merchant_rules is given.
+            merchant_rules: Pre-loaded merchant rules dict, so a caller that
+                            already parsed the YAML (e.g.
+                            ReturnableReceiptExtractor) doesn't load it twice.
         """
-        if merchant_rules_path is None:
-            merchant_rules_path = (
-                Path(__file__).parent.parent.parent / "config" / "merchant_rules.yaml"
-            )
-
         # CODE-009: Copy to instance to prevent cross-worker state issues
         self.blocklist: set[str] = set(DEFAULT_BLOCKLIST)
 
-        self.merchant_rules = self._load_merchant_rules(merchant_rules_path)
+        if merchant_rules is not None:
+            self.merchant_rules = merchant_rules
+        else:
+            if merchant_rules_path is None:
+                merchant_rules_path = (
+                    Path(__file__).parent.parent.parent / "config" / "merchant_rules.yaml"
+                )
+            self.merchant_rules = self._load_merchant_rules(merchant_rules_path)
+
         self.allowlist = self._build_allowlist()
 
         logger.info(
@@ -239,42 +250,3 @@ class MerchantDomainFilter:
             domain=domain,
             match_type="unknown",
         )
-
-    def get_merchant_rule(self, domain: str) -> dict | None:
-        """
-        Get merchant return rule for a domain.
-
-        Args:
-            domain: Merchant domain (e.g., "amazon.com")
-
-        Returns:
-            Merchant rule dict with days, anchor, return_url, etc.
-            Returns _default rule if domain not found.
-            Returns None if no rules loaded.
-        """
-        merchants = self.merchant_rules.get("merchants", {})
-
-        if domain in merchants:
-            return merchants[domain]
-
-        # Return default rule for unknown merchants
-        return merchants.get("_default")
-
-    def add_to_blocklist(self, domain: str) -> None:
-        """
-        Dynamically add a domain to blocklist.
-
-        CODE-009: Now modifies instance variable instead of class variable.
-        Useful for runtime updates based on user feedback.
-        """
-        self.blocklist.add(domain.lower())
-        logger.info("Added %s to blocklist", domain)
-
-    def add_to_allowlist(self, domain: str) -> None:
-        """
-        Dynamically add a domain to allowlist.
-
-        Useful for runtime updates when new merchants are discovered.
-        """
-        self.allowlist.add(domain.lower())
-        logger.info("Added %s to allowlist", domain)

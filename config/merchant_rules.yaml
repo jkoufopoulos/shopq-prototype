@@ -6,8 +6,8 @@
 #
 # To add a merchant: use the email sender domain (e.g., amazon.com, not www.amazon.com)
 
-version: "1.0"
-last_updated: "2026-01-12"
+version: "1.1"
+last_updated: "2026-12-21"
 
 merchants:
   # Major retailers
@@ -125,6 +125,570 @@ merchants:
     days: 30
     anchor: delivery
     return_url: "https://www.wayfair.com/help/article/return_policy"
+
+  # Major generalists (continued)
+  kohls.com:
+    days: 90
+    anchor: order
+    return_url: "https://www.kohls.com/faq/article/893"
+    notes: "Re-verified: 90 days confirmed current (the 180-day figure some sources cite is an outdated former policy). 120 days with Kohl's Card; 30 days for premium electronics/watches/Sephora-at-Kohl's; 60 days for beauty. Holiday purchases extended through Jan 31."
+
+  macys.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.macys.com/customer-service/articles/what-is-macys-return-policy"
+    notes: "Counts from purchase date in-store or ship date online. Beauty 60 days, mattresses 120 days, select designer brands (Gucci, Louis Vuitton, Burberry, etc.) and Apple only 14 days. Holiday 2026 purchases returnable through Jan 31, 2027."
+
+  ebay.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.ebay.com/help/policies/ebay-money-back-guarantee-policy/ebay-money-back-guarantee-policy?id=4210"
+    notes: "Marketplace, not a single merchant - actual return eligibility/window is set per-seller and varies widely. This is eBay's Money Back Guarantee buyer-protection floor only (30 days from delivery to open an item-not-received/not-as-described case), used as a conservative generic fallback."
+
+  # Fashion / Apparel - mainstream (continued)
+  anthropologie.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.anthropologie.com/help/returns-exchanges"
+    notes: "30 days from purchase for refund to original payment; up to 1 year gets merchandise credit only. Furniture is delivery-anchored (30 days from delivery) instead."
+
+  freepeople.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.freepeople.com/help/returns-exchanges/"
+    notes: "30 days from delivery for refund; after that, e-gift card only. In-store purchases anchor to purchase date instead."
+
+  urbanoutfitters.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.urbanoutfitters.com/help/return-policy"
+    notes: "30 days from delivery for refund; after that, e-merchandise credit only. Restocking fee on most mailed returns. Some items final sale."
+
+  abercrombie.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.abercrombie.com/shop/us/help/online-return-exchange-policy"
+    notes: "Online orders: 30 days from delivery. In-store purchases use purchase date instead. VIP members get 60 days. $7 fee deducted for mailed return label."
+
+  hollisterco.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.hollisterco.com/shop/us/help/online-return-exchange-policy"
+    notes: "Re-verified: 30 days from estimated or actual delivery date of the last shipment, whichever is later (not purchase date as originally assumed). Gold Status Rewards members get 60 days total. Matches sibling brand Abercrombie's delivery anchor."
+
+  ae.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.ae.com/us/en/content/help/return-policy"
+    notes: "30 days from purchase for refund, 60 days for merchandise credit; online orders get +7 days added to both windows."
+
+  aerie.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.ae.com/us/en/content/help/return-policy"
+    notes: "Owned by American Eagle; shares AE's '100% Happiness Promise' policy exactly (same page/terms as ae.com). No separate aerie.com policy page found."
+
+  express.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.express.com/g/returns-policy"
+    notes: "30 days from delivery for online orders. Factory Outlet items get 60 days online. Fragrance only returnable in-store, unopened."
+
+  loft.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.loft.com/customer-service"
+    notes: "30 days from shipment date (not delivery); after that, merchandise credit at current price only. Same parent (Knitwell Group) as Ann Taylor."
+
+  anntaylor.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.anntaylor.com/returns.html"
+    notes: "30 days from shipment date (not delivery); no returns accepted after. $9.95 mail label fee deducted from refund. Same parent (Knitwell Group) as LOFT."
+
+  talbots.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.talbots.com/returns/returns.html"
+    notes: "Re-verified: 30 days confirmed current (shortened from 60 effective 7/21/2026 -- well past that cutover as of this writing). Holiday items (11/9-12/24) returnable through 1/31."
+
+  chicos.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.chicos.com/store/page/returns-info"
+    notes: "$7 processing fee for mail returns. Final sale items excluded."
+
+  whbm.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.whbm.com/customer-service/return-policy"
+    notes: "Re-verified: 60 days from purchase confirmed. Same parent (Chico's FAS) as Chico's."
+
+  aritzia.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.aritzia.com/us/en/returns"
+    notes: "Re-verified: clock starts at ship date, confirmed. Full refund within 14 days of shipping; merchandise credit only days 15-30 (sale items are merchandise-credit-only regardless of window, 50%+ discounted items final sale)."
+
+  thereformation.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://help.thereformation.com/en_us/what-is-your-return-policy-ry51JfnSh"
+    notes: "30 days from delivery; multi-shipment orders get separate windows per shipment."
+
+  everlane.com:
+    days: 30
+    anchor: order
+    return_url: "https://support.everlane.com/what-is-your-return-policy-H1fMnra0s"
+    notes: "Re-verified: 30 days from ship date confirmed for US (mapped to order as closest schema fit). 45 days for international. Holiday orders (11/15-12/22/2026) returnable through 1/22/2027."
+
+  jjill.com:
+    days: 90
+    anchor: order
+    return_url: "https://www.jjill.com/returns"
+    notes: "Corrected after re-verification: 90 days is current, confirmed via two independent searches directly against jjill.com's own returns/FAQ pages (the original 60-day figure had the before/after backwards -- 60 is the outdated figure, not 90). One-time price-adjustment window for markdowns is a separate 14-day policy, not the return window."
+
+  # Fashion - plus-size
+  eloquii.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.eloquii.com/customerservice-help?subViewFolderId=returns_exchanges&subViewId=us_policy"
+    notes: "Corrected after re-verification: 30 days from ship date for a REFUND (all sales final after that). The 60-day figure the original research found is real but is an exchange-only window, not a refund deadline -- using the refund deadline since that's the actionable one for return tracking. $10.99 processing fee on most refunds (waived for exchange/e-gift card). Bridal items only get 14 days from delivery."
+
+  torrid.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.torrid.com/customer-service/return-policy.html"
+    notes: "60 days from purchase/receipt date. $6 return shipping fee unless VIP member."
+
+  lanebryant.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.lanebryant.com/customer-service/return-policy"
+    notes: "60 days full-price, 30 days for sale items. $5.95-$7.95 mail return fee. International orders get 45 days - sources partly conflict on this figure."
+
+  # Fashion - fast/online-native
+  asos.com:
+    days: 28
+    anchor: delivery
+    return_url: "https://www.asos.com/us/customer-care/returns-refunds/what-is-your-returns-policy/"
+    notes: "28 days from delivery for full refund to original payment; 29-45 days after delivery gets voucher only instead of refund."
+
+  shein.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://m.shein.com/us/Return-Policy-a-281.html"
+    notes: "30 days from delivery. First return per order free; additional returns from same order cost $6.99-$7.99."
+
+  boohoo.com:
+    days: 28
+    anchor: delivery
+    return_url: "https://www.boohoo.com/pages/informational/returns"
+    notes: "US returns cost a $4 shipping fee. Swimwear/lingerie need hygiene seal intact; pierced jewelry and cosmetics excluded."
+
+  prettylittlething.us:
+    days: 21
+    anchor: delivery
+    return_url: "https://www.prettylittlething.us/page/returns-policy.html"
+    notes: "21 days from delivery; $14.99 flat fee per parcel deducted from refund (some pages still show an older $7 figure). No exchanges."
+
+  # Fashion - luxury/premium
+  net-a-porter.com:
+    days: 28
+    anchor: delivery
+    return_url: "https://www.net-a-porter.com/en-us/content/help/exchanges-and-returns/"
+    notes: "Free return label within 14 days of delivery; $9.95+tax fee if returned days 15-28."
+
+  farfetch.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.farfetch.com/returns-and-refunds/"
+    notes: "Marketplace of boutiques, but farfetch.com states a unified 30-day-from-delivery buyer policy; some partner boutiques may apply stricter terms."
+
+  ssense.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://ssensesupport.zendesk.com/hc/en-001/articles/1500012491481-SSENSE-Return-Policy"
+
+  # Activewear
+  lululemon.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://shop.lululemon.com/help/returns/start-a-return"
+    notes: "30 days from delivery for online orders; in-store purchases anchor to purchase date instead. After 30 days, store-credit only."
+
+  aloyoga.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.aloyoga.com/pages/returns-exchanges"
+    notes: "Re-checked, still genuinely ambiguous: official-looking sources split between 'purchase date' and 'delivery date' for the same 30-day window, and some domains returned in search results look like unofficial clones, not aloyoga.com itself. Kept order-anchored per the original help-page text, but lower confidence than most entries here."
+
+  fabletics.com:
+    days: 30
+    anchor: order
+    return_url: "https://help.fabletics.com/hc/en-us/articles/49743818535572-What-is-Fabletics-return-policy"
+    notes: "Membership-based: 30 days from ship date for both VIP members and non-members. VIP gets free return shipping; non-members pay $5.95."
+
+  gymshark.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://support.gymshark.com/en/articles/5227025-returns-policy"
+    notes: "Re-verified: delivery anchor confirmed for US online orders (in-store purchases anchor to purchase date instead). Items discounted 60%+ are final sale; underwear/swimwear excluded."
+
+  outdoorvoices.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.outdoorvoices.com/policies/refund-policy"
+    notes: "Official page states 30 days from purchase date; many third-party roundups incorrectly cite 45 days. $7 return-shipping fee unless choosing exchange/credit."
+
+  # Shoes
+  dsw.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.dsw.com/content/return-and-exchange-policy"
+    notes: "Re-verified: 60 days confirmed as the current standard (DSW recently shortened from 90; some pages still show the old figure). VIP Elite members get 365 days."
+
+  nordstromrack.com:
+    days: 40
+    anchor: order
+    return_url: "https://www.nordstromrack.com/customer-service/ship-return-policy"
+    notes: "40 days from order/purchase date for both online and in-store (not delivery-anchored)."
+
+  stevemadden.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.stevemaddenandus.com/policies/returns"
+    notes: "US policy only; differs by region (Europe 14 days, Australia/NZ 45 days)."
+
+  aldoshoes.com:
+    days: 60
+    anchor: order
+    return_url: "https://aldoshoes.com/us/en_US/customer-service/returns"
+    notes: "60 days from purchase date. Free in-store returns; mail or Happy Returns Bar incur a $5.95 fee."
+
+  ugg.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.ugg.com/ugg-return-policy.html"
+    notes: "30 days from original invoice/purchase date, not delivery."
+
+  allbirds.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://help.allbirds.com/hc/en-us/sections/115003092628-Return-Policy"
+    notes: "30 days from delivery, no-questions-asked; final sale items excluded. One stale cached source claimed 15 days - not corroborated elsewhere."
+
+  crocs.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.crocs.com/customer-service/order-returns"
+    notes: "30 days from purchase date (not delivery). Final Sale items excluded. Policy updated effective Aug 4, 2025."
+
+  # Intimates / Swim
+  victoriassecret.com:
+    days: 30
+    anchor: order
+    return_url: "https://customercare.victoriassecret.com/s/article/2169"
+    notes: "Online: 30 days from ship date, unwashed/unworn. In-store: 30 days from purchase date. Extended holiday window: Oct 28-Dec 24 purchases returnable until Jan 30."
+
+  thirdlove.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.thirdlove.com/pages/help-center-home?a=Exchange-and-Return-Policy---id--6lYZQz6eRIqGEJPNYvdhNQ"
+    notes: "Bras/underwear must be unworn, tags on, polybag intact. Final Sale excluded. $4.99 refund processing fee (waived for store credit or Platinum members)."
+
+  adoreme.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.adoreme.com/shipping"
+    notes: "30 days from ship date. Subscription/VIP model: members get free returns; non-members pay $5.95-$10.95 restocking fee per item."
+
+  cupshe.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.cupshe.com/cms?name=returns"
+    notes: "Swimwear must be unworn/unwashed with tags AND hygiene liner attached - removing the liner voids eligibility."
+
+  andieswim.com:
+    days: 21
+    anchor: delivery
+    return_url: "https://andieswim.com/pages/faq?a=What-is-your-return-policy---id--ETPCGdcnTuGo3grJnleYkQ"
+    notes: "Shorter-than-typical 21-day window. $5 restocking fee on refunds. All underwear and Final Sale items non-returnable."
+
+  # Beauty / Cosmetics
+  sephora.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.sephora.com/beauty/return-policy"
+    notes: "Tightened April 24, 2025 to strictly 30 days from purchase, no exceptions. Gently used makeup/skincare accepted if not heavily used or final sale."
+
+  ulta.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.ulta.com/guestservices/all"
+    notes: "Tiered: days 1-30 refund to original payment; days 31-60 only as e-gift card; past 60 days mailed back unrefunded. Accepts gently used/opened products."
+
+  glossier.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.glossier.com/policies/refund-policy"
+    notes: "30 days from receiving the order. Gift cards and store-specific merchandise final sale."
+
+  elfcosmetics.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.elfcosmetics.com/pages/faqs"
+    notes: "Re-verified, confirmed accurate: e.l.f. generally offers NO returns/exchanges except shipping-damaged items (replaced) and a 30-day shade-match refund for specific complexion products only (Halo Glow Skin Tint, Camo Concealer, Flawless Finish Foundation, Flawless Concealer). Mostly non-returnable -- treat the 30-day figure as narrow-case only, not a general policy."
+
+  kiehls.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.kiehls.com/customer-service-faqs/returns-exchanges.html"
+    notes: "30 days from purchase or delivery (phrasing ambiguous on which) for refund; extends to 60 days for store credit/exchange instead."
+
+  lush.com:
+    days: 90
+    anchor: order
+    return_url: "https://www.lush.com/us/en_us/faq/usa-returns-and-refunds"
+    notes: "Re-checked, still low confidence: the real lush.com US returns page (lush.com/us/en_us/faq/usa-returns-and-refunds) publishes no explicit day limit for exchanges. Search results are also polluted by several lookalike domains (lushget.us.com, lushbeaucy.us.com, lushbeautycare.com) that are NOT the official Lush Cosmetics site and show conflicting, possibly fabricated figures (14/30/90 days) -- do not trust those. 90 days kept as a conservative placeholder, not a verified figure."
+
+  rarebeauty.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.rarebeauty.com/policies/terms-of-service"
+    notes: "30 days from purchase, rarebeauty.com orders only - will not accept returns of product bought through other retailers (e.g. Sephora)."
+
+  bluemercury.com:
+    days: 90
+    anchor: order
+    return_url: "https://bluemercury.com/pages/shipping-returns-exchanges"
+    notes: "90 days from purchase for refund to original payment or gift card; past 90 days, gift card only. Counters inside Macy's follow Macy's 180-day policy instead."
+
+  # Jewelry / Accessories
+  kendrascott.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.kendrascott.com/shipping-returns.html"
+    notes: "Items must be unworn/unused with tags. Final sale and personalized/engraved pieces excluded."
+
+  pandora.net:
+    days: 30
+    anchor: order
+    return_url: "https://us.pandora.net/en/returns/returns.html/"
+    notes: "Explicitly 30 days from purchase date (not delivery). Engraved/personalized jewelry typically excluded."
+
+  mejuri.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://mejuri.com/company/returns-terms"
+    notes: "Free 30-day returns from delivery/pickup. Engraved/monogrammed items, worn piercing earrings, and final-sale items non-returnable."
+
+  katespade.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.katespade.com/support/return-policy"
+    notes: "30 days from in-store purchase date or delivery date, whichever applies. Final sale items excluded."
+
+  coach.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.coach.com/support/returns"
+    notes: "Re-verified: 30 days from the ship date, not delivery (mapped to order as closest schema fit). Coach Create/monogrammed items and cut-to-size belts final sale."
+
+  michaelkors.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.michaelkors.com/info/returns-exchange.html"
+    notes: "Re-verified: 30 days from ship date confirmed (mapped to order as closest schema fit). Multi-shipment orders get 30 days from the last delivery instead. Holiday orders (Nov 23-Dec 31, 2026) returnable through Jan 31, 2027. Custom items non-returnable."
+
+  toryburch.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.toryburch.com/en-us/client-services/returns-and-exchanges/return-policy/"
+    notes: "Outlet purchases get a shorter 14-day window from delivery instead of the standard 30."
+
+  fossil.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.fossil.com/en-us/faqs.html"
+    notes: "Re-verified: 30 days from purchase confirmed, unworn with original packaging/accessories. Engraved/customized timepieces final sale."
+
+  # Home / Decor (continued)
+  potterybarn.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.potterybarn.com/customer-service/return/"
+    notes: "30 days from receipt for most items; Quick Ship upholstery only 7 days. Monogrammed items and Made-to-Order furniture/rugs non-returnable; delivery fees non-refundable."
+
+  westelm.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.westelm.com/customer-service/returns/"
+    notes: "30 days from receipt; Quick Ship upholstery only 7 days. Made-to-order furniture/rugs, mattresses, and monogrammed items non-returnable."
+
+  crateandbarrel.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.crateandbarrel.com/Customer-Service/FAQ-Returns-Exchanges"
+    notes: "30 days of receipt for most items. Stock furniture: must contact within 7 days of delivery to arrange return; restocking fee from 25% applies if late. Registry items get 90 days (excluding furniture)."
+
+  cb2.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.cb2.com/customer-service/faq-returns-exchanges"
+    notes: "Re-verified: 30 days confirmed for most non-furniture items. Furniture requires calling within 7 days of receipt to arrange return."
+
+  williams-sonoma.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.williams-sonoma.com/returns"
+    notes: "Monogrammed/personalized items, custom/made-to-order furniture, final-sale items, and perishable food non-returnable. Registry items get 90 days. Sibling WSI brands (Pottery Barn, West Elm, Crate & Barrel, CB2) share similar structure but fee/timing details differ slightly."
+
+  containerstore.com:
+    days: 120
+    anchor: order
+    return_url: "https://www.containerstore.com/help/index.html"
+    notes: "Re-verified directly on containerstore.com: 120 days from purchase confirmed; without receipt or after 120 days, merchandise credit at lowest recent price instead. Custom/installed Elfa and Preston spaces non-returnable."
+
+  worldmarket.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.worldmarket.com/customer-service/return-policy.html"
+    notes: "Re-verified directly on worldmarket.com: 30 days of delivery confirmed (third-party roundups claiming 60 days are incorrect/outdated)."
+
+  # Baby / Kids / Maternity
+  carters.com:
+    days: 90
+    anchor: order
+    return_url: "https://www.carters.com/customerservice/returns"
+    notes: "Re-verified: 90 days confirmed, no holiday extension exists (the standard 90-day window already covers holiday purchases -- the original note's assumption of an extension was wrong). Mail returns deduct a $6 fee."
+
+  potterybarnkids.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.potterybarnkids.com/customer-service/return-policy.html"
+    notes: "30 days from receipt for most items; Quick Ship upholstery only 7 days. Registry items get 90 days. Monogrammed and Made-to-Order furniture/rugs final sale."
+
+  buybuybaby.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://help.buybuybaby.com/bbbabyhelp/s/article/Standard-Return-Policy"
+    notes: "Re-verified directly on help.buybuybaby.com: 30 days confirmed as the standard baseline. Category exceptions exist: car seats/strollers/breast pumps 90 days, adult mattresses 120 days, registry gifts 365 days."
+
+  hannaandersson.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.hannaandersson.com/orders-returns.html"
+    notes: "60 days from purchase date; item must be new/unwashed/unworn. $7.50 return fee ($10 for AK/HI/territories)."
+
+  childrensplace.com:
+    days: 45
+    anchor: order
+    return_url: "https://www.childrensplace.com/us/help-center/tracking-return/return-policy"
+    notes: "45 days from purchase with receipt. Clearance/Final Sale items, health & beauty accessories, and jewelry dishes non-returnable. Holiday gifts (Nov 1-Dec 24) extended to Jan 11."
+
+  # Department stores
+  neimanmarcus.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://assistance.neimanmarcus.com/returns"
+    notes: "30 days from receipt. Chanel limited to 14 days; jewelry/Cartier watches get 60 days. Holiday purchases extended to Jan 15, 2027."
+
+  saksfifthavenue.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.saksfifthavenue.com/c/content/returns-exchanges"
+    notes: "30 days from delivery. Mail returns cost a flat $9.95. Holiday purchases extended to Jan 15, 2027."
+
+  bloomingdales.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.bloomingdales.com/customer-service/articles/what-is-the-return-and-exchange-policy"
+    notes: "Re-verified: 30 days confirmed current (shortened from 90 earlier in 2026). Pre-owned/Chanel items limited to 14 days. Holiday purchases (Nov 15-Dec 25, 2026) returnable through Jan 25, 2027."
+
+  dillards.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.dillards.com/c/returns"
+    notes: "30 calendar days from purchase date; after that, refund as Dillard's gift card. Mail returns incur a $9.95 fee."
+
+  # Furniture / mattress DTC
+  casper.com:
+    days: 100
+    anchor: delivery
+    return_url: "https://casper.com/pages/trial"
+    notes: "100-night sleep trial from delivery, not a standard return. No returns in first 30 nights (adjustment period). Applies only to direct casper.com purchases, not third-party retailers."
+
+  purple.com:
+    days: 100
+    anchor: delivery
+    return_url: "https://support.purple.com/hc/en-us/articles/49739582072205-What-Is-Purple-s-Return-Policy"
+    notes: "100-day sleep trial from delivery; mandatory 21-night adjustment period before a return can be initiated. Applies only to direct purple.com purchases."
+
+  # Subscription / try-before-buy
+  stitchfix.com:
+    days: 3
+    anchor: delivery
+    return_url: "https://support.stitchfix.com/support/solutions/articles/153000173841-returns"
+    notes: "Not a traditional return - each Fix shipment gives a 3-day keep-or-return window from delivery via prepaid label. Freestyle (direct-buy) items instead get a standard 30-day window from purchase."
+
+  # Electronics (continued)
+  samsung.com:
+    days: 15
+    anchor: delivery
+    return_url: "https://www.samsung.com/us/shop-help/returns-exchanges-cancellations/"
+    notes: "15 days from delivery for Samsung.com orders; restocking fee up to 15% on non-phone items. TVs may qualify for a 60-day Buy & Try window; appliances allow returns within 30 days even after installation."
+
+  dell.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.dell.com/en-us/shop/lp/return-policy"
+    notes: "30 days from invoice (order) date, not delivery. Extended holiday window for purchases roughly Nov 1-Dec 29."
+
+  microsoft.com:
+    days: 60
+    anchor: delivery
+    return_url: "https://www.microsoft.com/en-us/store/b/returns"
+    notes: "60 days from receipt for most physical Microsoft Store items, like-new with original packaging. Digital/software purchases follow separate, stricter rules."
+
+  # Pet
+  chewy.com:
+    days: 365
+    anchor: order
+    return_url: "https://www.chewy.com/customer-care/returns/return-policy/chewy-return-policy"
+    notes: "365 days from purchase, free return shipping, no restocking fee. For food/treats pets don't like, Chewy often refunds without requiring the item be shipped back."
+
+  # Craft / Office
+  michaels.com:
+    days: 60
+    anchor: order
+    return_url: "https://www.michaels.com/return-policy"
+    notes: "60 days from purchase, new/unused in original packaging. Holiday items (Oct 1-Dec 24) returnable through Jan 31. Third-party Marketplace sellers may have shorter (e.g. 30-day) policies."
+
+  staples.com:
+    days: 14
+    anchor: delivery
+    return_url: "https://www.staples.com/sbd/cre/help-center/returns-policy/css"
+    notes: "Tiered by category, not a single window: technology/furniture 14 days from receipt (used here as representative), unopened software 30 days, wireless 15 days, most general office supplies open-ended. Preferred/Business members get extended windows."
+
+  barnesandnoble.com:
+    days: 30
+    anchor: order
+    return_url: "https://help.barnesandnoble.com/hc/en-us/articles/5324602017691-Refund-and-Return-Policies"
+    notes: "30 days with proof of purchase. NOOK devices only 14 days. Holiday purchases (Nov 1-Dec 31) returnable through Jan 31. Marketplace items return to the third-party seller, not B&N."
+
+  # Outdoor
+  rei.com:
+    days: 365
+    anchor: order
+    return_url: "https://www.rei.com/help/categories?a=Can-I-return-worn-or-used-gear---id--n7FE21UiSCyTKbTJrdWR7A"
+    notes: "Re-verified: purchase-date anchor confirmed. Co-op members get 365 days from purchase (including gently used gear); non-members only 90 days. Outdoor electronics (GPS, activity monitors, cameras, bike trainers) capped at 90 days regardless of membership. Online Re/Supply used gear: 30 days, members only."
+
+  patagonia.com:
+    days: 60
+    anchor: order
+    return_url: "https://help.patagonia.com/s/article/Return-Policy"
+    notes: "Re-verified: the 'Ironclad Guarantee' itself has no fixed deadline (covers performance defects for the product's functional life), but items in new condition with tags are treated like a standard 60-day refund window -- confirmed this is the right practical number to track, not the open-ended guarantee."
 
   # Default for unknown merchants
   _default:

@@ -180,6 +180,20 @@ function resolveMatchingOrder(newOrder, orders, orderIdIndex, trackingIndex, mer
       continue;
     }
 
+    // Tracking-number conflict guard: both have different tracking numbers ->
+    // REJECT. Symmetric to the order_id guard above. Two orders that each
+    // carry their own distinct tracking number are different shipments, so
+    // item-text similarity alone must not fuzzy-merge them (otherwise two
+    // distinct same-item reorders collapse into one, dropping a return window).
+    const newTrk = (newOrder.tracking_number || '').trim().toUpperCase();
+    const candTrk = (candidate.tracking_number || '').trim().toUpperCase();
+    if (newTrk && candTrk && newTrk !== candTrk) {
+      if (stats) stats.conflict_reject = (stats.conflict_reject || 0) + 1;
+      console.log(RESOLUTION_LOG_PREFIX, 'CONFLICT_REJECT',
+        'tracking conflict:', newTrk, 'vs', candTrk);
+      continue;
+    }
+
     // Time window check (using stable match_time, not scan wall-clock)
     const candMatchTime = getEffectiveMatchTime(candidate);
     const daysDiff = Math.abs(newMatchTime - candMatchTime) / (1000 * 60 * 60 * 24);

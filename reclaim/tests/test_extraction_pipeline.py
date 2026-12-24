@@ -294,6 +294,86 @@ class TestReturnFieldExtractor:
         assert "From: orders@nike.com" in captured["prompt"]
         assert "extract structured purchase details" in captured["system_instruction"]
 
+    def test_github_issue_5_best_buy_exact_reported_scenario(self, extractor, monkeypatch):
+        """GitHub issue #5: Best Buy card showed "package has been delivered"
+        instead of the real product name. Root cause: the LLM correctly
+        returned item_summary=null (couldn't find a specific product name --
+        a legitimate response the prompt explicitly allows), but the old
+        `llm_fields.get("item_summary") or fallback()` logic couldn't tell
+        that apart from "the LLM never ran", so it always fell through to a
+        crude subject/body-scraping heuristic that produced exactly this
+        generic boilerplate.
+        """
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *_args, **_kwargs: {
+                "merchant_name": "Best Buy",
+                "item_summary": None,
+                "order_number": "BB123456789",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@bestbuy.com",
+            subject="Your package has been delivered",
+            body="Your package has been delivered. Track your order anytime at bestbuy.com.",
+            merchant_domain="bestbuy.com",
+        )
+
+        assert fields.item_summary == "Purchase"
+        assert "delivered" not in fields.item_summary.lower()
+
+    def test_github_issue_5_percival_exact_reported_scenario(self, extractor, monkeypatch):
+        """GitHub issue #5: Percival card showed "some of the items" instead
+        of the real product name -- same root cause as the Best Buy case,
+        different generic phrase."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *_args, **_kwargs: {
+                "merchant_name": "Percival",
+                "item_summary": None,
+                "order_number": "PRC987654",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@percival.co",
+            subject="Your order is on its way",
+            body="Hi, some of the items in your order are on their way.",
+            merchant_domain="percival.co",
+        )
+
+        assert fields.item_summary == "Purchase"
+        assert "some of the items" not in fields.item_summary.lower()
+
+    def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
+        """Sanity check: when the LLM finds a real product name, it must
+        still pass straight through -- only the null/generic-text cases
+        should be redirected to the honest placeholder."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *_args, **_kwargs: {
+                "merchant_name": "Nike",
+                "item_summary": "Nike Air Max 90 - Men's Size 10 - White/Black",
+                "order_number": "C02849371",
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@nike.com",
+            subject="Your Nike order has shipped",
+            body="Your Nike Air Max 90 - Men's Size 10 - White/Black has shipped.",
+            merchant_domain="nike.com",
+        )
+
+        assert fields.item_summary == "Nike Air Max 90 - Men's Size 10 - White/Black"
+
 
 # =============================================================================
 # Full Pipeline Integration Tests
@@ -782,6 +862,30 @@ class TestDeduplication:
 
         assert len(successful) == 3
 
+    def test_github_issue_4_exact_reported_scenario(self, extractor):
+        """Exact scenario from GitHub issue #4: three real GDS orders whose
+        LLM extraction failed to find an order number must stay separate
+        rather than collapsing into a single merged card.
+
+        Reported symptom: cards "Scotch-Brite Lint Roller, Wahl Peanut
+        Trimmer", "ASURION Protection Plan, Wahl Peanut Trimmer, PetLovers
+        Lint Roller", and a duplicate "PetLovers Lint Roller, Wahl Peanut
+        Trimmer" all showed up merged in the sidebar. Each should instead
+        be its own card, one per underlying GDS order
+        (112-4637823-8175456, 112-3910495-7943466, and a third with no
+        extracted order#).
+        """
+        r1 = self._make_result("amazon.com", None, "PetLovers Lint Roller", "msg_1")
+        r2 = self._make_result("amazon.com", None, "Wahl Peanut Trimmer", "msg_2")
+        r3 = self._make_result("amazon.com", None, "ASURION Protection Plan", "msg_3")
+
+        results = extractor._deduplicate_results([r1, r2, r3])
+        successful = [r for r in results if r.success]
+
+        assert len(successful) == 3
+        items = {r.card.item_summary for r in successful}
+        assert items == {"PetLovers Lint Roller", "Wahl Peanut Trimmer", "ASURION Protection Plan"}
+
 
 # =============================================================================
 # Empty Card Rejection Tests
@@ -796,7 +900,12 @@ class TestEmptyCardRejection:
         return ReturnableReceiptExtractor()
 
     def test_delivery_notification_rejected(self, extractor):
-        """Cards with delivery notification text should be rejected as empty."""
+        """Cards with delivery notification text should be rejected as empty.
+
+        Regression test for GitHub issue #8: a Best Buy delivery notification
+        with no order number and only generic "delivered" text must be
+        rejected rather than surfaced as a return card.
+        """
         result = extractor.extract_from_email(
             user_id="test_user",
             email_id="msg_delivery",
