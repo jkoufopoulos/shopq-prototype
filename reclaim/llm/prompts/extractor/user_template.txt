@@ -1,0 +1,5 @@
+Date this email was sent: {today}
+Subject: {subject}
+From: {from_address}
+Body:
+{body}

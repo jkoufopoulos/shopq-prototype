@@ -5,22 +5,30 @@ from __future__ import annotations
 import os
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
-from reclaim.api.middleware.csrf import CSRFMiddleware
-from reclaim.api.middleware.rate_limit import RateLimitMiddleware
-from reclaim.api.middleware.security_headers import SecurityHeadersMiddleware
-from reclaim.api.routes.extract import router as extract_router
-from reclaim.api.routes.health import router as health_router
-from reclaim.config import APP_VERSION, CHROME_EXTENSION_ORIGIN
-from reclaim.observability.logging import get_logger
-from reclaim.observability.telemetry import log_event
-
-# Load environment variables from .env file
+# Load environment variables from .env file BEFORE any reclaim.* import —
+# reclaim.infrastructure.settings captures env-derived module constants
+# (e.g. GEMINI_MODEL) at import time, and the route imports below pull
+# that module in transitively. Loading .env after those imports (as this
+# used to) meant a .env override of GEMINI_MODEL (or any other
+# settings.py constant) was silently ignored in favor of whatever was
+# already in the OS environment, or settings.py's hardcoded default —
+# discovered while verifying the model-swap workflow actually works.
 load_dotenv()
+
+from fastapi import FastAPI, Request, status  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+from reclaim.api.middleware.csrf import CSRFMiddleware  # noqa: E402
+from reclaim.api.middleware.rate_limit import RateLimitMiddleware  # noqa: E402
+from reclaim.api.middleware.security_headers import SecurityHeadersMiddleware  # noqa: E402
+from reclaim.api.routes.extract import router as extract_router  # noqa: E402
+from reclaim.api.routes.health import router as health_router  # noqa: E402
+from reclaim.config import APP_VERSION, CHROME_EXTENSION_ORIGIN  # noqa: E402
+from reclaim.observability.logging import get_logger  # noqa: E402
+from reclaim.observability.telemetry import log_event  # noqa: E402
 
 app = FastAPI(title="Reclaim Return Watch API", version=APP_VERSION)
 

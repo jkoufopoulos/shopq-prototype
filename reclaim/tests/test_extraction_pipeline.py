@@ -160,6 +160,18 @@ class TestReturnabilityClassifier:
         assert "{{" in sanitized
         assert "}}" in sanitized
 
+    def test_build_prompt_uses_loaded_template(self, classifier):
+        """_build_prompt() should produce output driven by the file-loaded
+        template, not a removed class constant."""
+        prompt = classifier._build_prompt(
+            from_address="orders@nike.com",
+            subject="Your order shipped",
+            snippet="Air Max 90 is on its way",
+        )
+        assert "Subject: Your order shipped" in prompt
+        assert "From: orders@nike.com" in prompt
+        assert "Snippet: Air Max 90 is on its way" in prompt
+
 
 # =============================================================================
 # Stage 3: Field Extractor Tests
@@ -258,6 +270,29 @@ class TestReturnFieldExtractor:
 
         assert return_by == explicit
         assert confidence == ReturnConfidence.EXACT
+
+    def test_extract_with_llm_prompt_uses_loaded_template(self, extractor, monkeypatch):
+        """_extract_with_llm()'s prompt should be built from the file-loaded
+        template, not a removed class constant."""
+        captured = {}
+
+        def fake_call_llm_with_retry(prompt, system_instruction=None, response_schema=None):
+            captured["prompt"] = prompt
+            captured["system_instruction"] = system_instruction
+            captured["response_schema"] = response_schema
+            return '{"merchant_name": "Nike", "item_summary": "shoes"}'
+
+        monkeypatch.setattr(extractor, "_call_llm_with_retry", fake_call_llm_with_retry)
+
+        extractor._extract_with_llm(
+            from_address="orders@nike.com",
+            subject="Your order shipped",
+            body="Thanks for your order",
+        )
+
+        assert "Subject: Your order shipped" in captured["prompt"]
+        assert "From: orders@nike.com" in captured["prompt"]
+        assert "extract structured purchase details" in captured["system_instruction"]
 
     def test_github_issue_5_best_buy_exact_reported_scenario(self, extractor, monkeypatch):
         """GitHub issue #5: Best Buy card showed "package has been delivered"

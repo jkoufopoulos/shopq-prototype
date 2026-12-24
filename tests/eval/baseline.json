@@ -1,0 +1,2729 @@
+{
+  "timestamp": "2026-12-21T03:27:26.120595+00:00",
+  "base_url": "http://localhost:8000",
+  "elapsed_seconds": 35.6,
+  "total": 29,
+  "passed": 25,
+  "failed": 4,
+  "errors": 0,
+  "pass_rate": "86.2%",
+  "failure_breakdown": {
+    "expected_confidence": 2,
+    "expected_extraction": 2
+  },
+  "_baseline_meta": {
+    "tag": "amazon",
+    "case_ids": [
+      "syn-amaz-boiler-043",
+      "syn-amaz-explicit-017",
+      "syn-amaz-news-021",
+      "syn-amaz-review-024",
+      "syn-amz-3p-091",
+      "syn-amz-deliv-003",
+      "syn-amz-multi-004",
+      "syn-amz-nonum-005",
+      "syn-amz-order-001",
+      "syn-amz-preorder-062",
+      "syn-amz-ship-002",
+      "syn-edge-addrchg-089",
+      "syn-edge-amzdelay-067",
+      "syn-edge-amzretrem-070",
+      "syn-edge-amzsec-064",
+      "syn-edge-amzsupp-073",
+      "syn-edge-amzwish-071",
+      "syn-edge-aws-107",
+      "syn-edge-cancel-036",
+      "syn-edge-fresh-039",
+      "syn-edge-giftcard-027",
+      "syn-edge-kindle-086",
+      "syn-edge-mktg-order-040",
+      "syn-edge-pricedrop-041",
+      "syn-edge-primevid-090",
+      "syn-edge-pwreset-026",
+      "syn-edge-refund-037",
+      "syn-edge-retappr-088",
+      "syn-edge-wfm-074"
+    ]
+  },
+  "cases": [
+    {
+      "case_id": "syn-amz-order-001",
+      "tags": [
+        "amazon",
+        "order_confirmation",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000001-2000001'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Sony WH-1000XM5 Wireless Noise Cancellin'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000001-2000001'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-amz-ship-002",
+      "tags": [
+        "amazon",
+        "shipping_notification",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000002-2000002'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Sony WH-1000XM5 Wireless Noise Cancellin'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000002-2000002'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-amz-deliv-003",
+      "tags": [
+        "amazon",
+        "delivery_confirmation",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000003-2000003'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Sony WH-1000XM5 Wireless Noise Cancellin'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000003-2000003'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-amz-multi-004",
+      "tags": [
+        "amazon",
+        "order_confirmation",
+        "multi_item",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": false,
+      "eval_count": 14,
+      "failure_count": 1,
+      "failures": [
+        {
+          "name": "expected_confidence",
+          "pass": false,
+          "detail": "expected confidence 'estimated', got 'unknown'"
+        }
+      ],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='auto-confirm@amazon.com' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "no return_by_date set \u2014 acceptable"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='unknown'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000004-2000004'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='auto-confirm@amazon.com' item='Amazon.com order of Anker USB C Charger.'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "no return_by_date \u2014 skipped"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000004-2000004'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": false,
+          "detail": "expected confidence 'estimated', got 'unknown'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "auto-confirm@amazon.com"
+      }
+    },
+    {
+      "case_id": "syn-amz-nonum-005",
+      "tags": [
+        "amazon",
+        "order_confirmation",
+        "without_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "no order_number present"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Sony WH-1000XM5 Wireless Headphones'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-amaz-explicit-017",
+      "tags": [
+        "amazon",
+        "order_confirmation",
+        "explicit_return_date",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='exact'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000017-2000017'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Nike Air Max 90 - Men's - White/Black - '"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000017-2000017'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='exact'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-amaz-news-021",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "newsletter",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-amaz-review-024",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "review_request",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-pwreset-026",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "password_reset",
+        "false_positive_risk",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-giftcard-027",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "gift_card",
+        "non_returnable",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-cancel-036",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "cancellation",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-refund-037",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "refund",
+        "return_confirmation",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-fresh-039",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "grocery",
+        "perishable",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-mktg-order-040",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "marketing_disguised",
+        "false_positive_risk",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-pricedrop-041",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "price_alert",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-amaz-boiler-043",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "empty_card",
+        "should_reject"
+      ],
+      "passed": false,
+      "eval_count": 14,
+      "failure_count": 1,
+      "failures": [
+        {
+          "name": "expected_extraction",
+          "pass": false,
+          "detail": "expected rejection but extracted: merchant=auto-confirm@amazon.com"
+        }
+      ],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='auto-confirm@amazon.com' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "no return_by_date set \u2014 acceptable"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='unknown'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "no order_number present"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='auto-confirm@amazon.com' item='Amazon.com order has been placed'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "no return_by_date \u2014 skipped"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": false,
+          "detail": "expected rejection but extracted: merchant=auto-confirm@amazon.com"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 extraction succeeded (covered by expected_extraction)"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "auto-confirm@amazon.com"
+      }
+    },
+    {
+      "case_id": "syn-amz-preorder-062",
+      "tags": [
+        "amazon",
+        "pre_order",
+        "order_confirmation",
+        "with_order_number"
+      ],
+      "passed": false,
+      "eval_count": 14,
+      "failure_count": 1,
+      "failures": [
+        {
+          "name": "expected_confidence",
+          "pass": false,
+          "detail": "expected confidence 'estimated', got 'unknown'"
+        }
+      ],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "no return_by_date set \u2014 acceptable"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='unknown'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000062-2000062'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='PlayStation 6 DualSense Wireless Control'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "no return_by_date \u2014 skipped"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000062-2000062'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": false,
+          "detail": "expected confidence 'estimated', got 'unknown'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-edge-amzsec-064",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "security_alert",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-amzdelay-067",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "shipping_delay",
+        "order_update",
+        "should_reject"
+      ],
+      "passed": false,
+      "eval_count": 14,
+      "failure_count": 1,
+      "failures": [
+        {
+          "name": "expected_extraction",
+          "pass": false,
+          "detail": "expected rejection but extracted: merchant=Amazon"
+        }
+      ],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-24T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-7777777-8888888'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Sony WH-1000XM5 Wireless Headphones'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": false,
+          "detail": "expected rejection but extracted: merchant=Amazon"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 extraction succeeded (covered by expected_extraction)"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-edge-amzretrem-070",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "return_reminder",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-amzwish-071",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "wishlist",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-amzsupp-073",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "supplements",
+        "perishable",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-wfm-074",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "grocery",
+        "whole_foods",
+        "perishable",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-kindle-086",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "digital",
+        "ebook",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-retappr-088",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "return_approved",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-addrchg-089",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "order_update",
+        "address_change",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-edge-primevid-090",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "digital",
+        "video_rental",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    },
+    {
+      "case_id": "syn-amz-3p-091",
+      "tags": [
+        "amazon",
+        "third_party_seller",
+        "order_confirmation",
+        "with_order_number",
+        "realistic"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "merchant='Amazon' domain='amazon.com'"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "return_by_date=2026-02-19T00:00:00"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "order_number='112-1000091-2000091'"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "merchant='Amazon' item='Anker 313 Charger (Ace, 45W) USB C Charg'"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "window=30 days"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='extractor' success=True"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "clean"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly extracted"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "domain='amazon.com'"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "order_number='112-1000091-2000091'"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "confidence='estimated'"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "skipped \u2014 expected extraction"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": true,
+        "stage_reached": "extractor",
+        "rejection_reason": null,
+        "merchant": "Amazon"
+      }
+    },
+    {
+      "case_id": "syn-edge-aws-107",
+      "tags": [
+        "amazon",
+        "edge_case",
+        "cloud_hosting",
+        "bill",
+        "should_reject"
+      ],
+      "passed": true,
+      "eval_count": 14,
+      "failure_count": 0,
+      "failures": [],
+      "evals": [
+        {
+          "name": "valid_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_return_date",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "valid_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "order_number_format",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "no_empty_card",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "return_window_reasonable",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "stage_consistency",
+          "pass": true,
+          "detail": "stage='none' success=False"
+        },
+        {
+          "name": "no_pii_in_item",
+          "pass": true,
+          "detail": "skipped \u2014 not a successful extraction"
+        },
+        {
+          "name": "expected_extraction",
+          "pass": true,
+          "detail": "correctly rejected"
+        },
+        {
+          "name": "expected_merchant",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_order_number",
+          "pass": true,
+          "detail": "skipped \u2014 no order number expected"
+        },
+        {
+          "name": "expected_confidence",
+          "pass": true,
+          "detail": "skipped \u2014 expected rejection"
+        },
+        {
+          "name": "expected_rejection_stage",
+          "pass": true,
+          "detail": "rejected at stage='none'"
+        },
+        {
+          "name": "must_not_contain",
+          "pass": true,
+          "detail": "no must_not constraints"
+        }
+      ],
+      "result_summary": {
+        "success": false,
+        "stage_reached": "none",
+        "rejection_reason": "not_in_response",
+        "merchant": null
+      }
+    }
+  ]
+}
