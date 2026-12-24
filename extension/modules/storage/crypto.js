@@ -129,6 +129,17 @@ async function encryptSensitiveFields(obj, sensitiveFields) {
 
   const result = { ...obj };
   for (const field of sensitiveFields) {
+    // Never re-encrypt a field that is already encrypted. A field ends up
+    // ciphertext-with-flag when decryptSensitiveFields() FAILED to decrypt it
+    // (it deliberately keeps the ciphertext + `_encrypted: true` rather than
+    // dropping data). upsertOrder() decrypts and re-encrypts the whole orders
+    // map on every write, so without this guard a single un-decryptable entry
+    // would be double-encrypted on the next write of ANY order — and since the
+    // code only ever decrypts once, that plaintext becomes unrecoverable and
+    // the corruption spreads map-wide.
+    if (result[`${field}_encrypted`]) {
+      continue;
+    }
     if (result[field] !== undefined && result[field] !== null) {
       const value = typeof result[field] === 'string'
         ? result[field]
