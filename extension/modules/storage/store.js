@@ -1148,11 +1148,20 @@ async function deduplicateStoredOrders(merchantKeys) {
         const idB = (b.order_id || '').trim().toUpperCase();
         if (idA && idB && idA !== idB) continue;
 
-        // Same order_id → merge
+        // Same order_id → merge (checked before the tracking guard so a
+        // split shipment of ONE order — same order_id, different tracking —
+        // still merges correctly).
         if (idA && idB && idA === idB) {
           ufUnion(i, j);
           continue;
         }
+
+        // Tracking-number conflict guard: distinct tracking numbers (with no
+        // shared order_id to vouch for them) = different orders → never merge
+        // on item-text similarity alone.
+        const trkA = (a.tracking_number || '').trim().toUpperCase();
+        const trkB = (b.tracking_number || '').trim().toUpperCase();
+        if (trkA && trkB && trkA !== trkB) continue;
 
         // Time window check (using stable match_time, not scan wall-clock)
         const timeA = getEffectiveMatchTime(a);
@@ -1209,6 +1218,12 @@ async function deduplicateStoredOrders(merchantKeys) {
 
         // Same order_id = safe to merge (skip fuzzy check)
         if (!(loserId && winnerId && loserId === winnerId)) {
+          // Tracking-number conflict guard (same as the pairwise stage): with
+          // no shared order_id, distinct tracking numbers mean distinct orders.
+          const loserTrk = (loser.order.tracking_number || '').trim().toUpperCase();
+          const winnerTrk = (winner.order.tracking_number || '').trim().toUpperCase();
+          if (loserTrk && winnerTrk && loserTrk !== winnerTrk) continue;
+
           // Verify time window
           const loserTime = getEffectiveMatchTime(loser.order);
           const daysDiff = Math.abs(winnerTime - loserTime) / (1000 * 60 * 60 * 24);
