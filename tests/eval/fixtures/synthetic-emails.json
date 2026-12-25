@@ -2828,5 +2828,31 @@
       "vpn",
       "should_reject"
     ]
+  },
+  {
+    "id": "syn-amz-mixed-consumable-durable-001",
+    "from_address": "ship-confirm@amazon.com",
+    "subject": "Your Amazon.com order of LEGION Recharge, STAUB Ceramic Baking Dish and more has shipped",
+    "body": "Hello,\n\nYour package is on the way.\n\nShipped\nOrder# 111-2988413-8067407\n\nArriving January 18, 2026\n\nLEGION Recharge Post Workout Creatine Supplement, Fruit Punch\nQty: 1\n$39.99\n\nSTAUB Ceramic Baking Dish, 9x13 inch, Matte Black\nQty: 1\n$49.95\n\nGarlic Press, Stainless Steel\nQty: 1\n$12.99\n\nOrder Total: $102.93\nPayment: Visa ending in 4242\n\nThis email was sent from a notification-only address that cannot accept incoming email.\nAmazon.com, Inc. | 410 Terry Ave N, Seattle, WA 98109\n",
+    "body_html": null,
+    "expected": {
+      "should_extract": true,
+      "merchant_domain": "amazon.com",
+      "has_order_number": true,
+      "order_number": "111-2988413-8067407",
+      "has_return_date": true,
+      "return_window_days": 30,
+      "confidence": "estimated",
+      "must_not": []
+    },
+    "tags": [
+      "amazon",
+      "order_shipped",
+      "with_order_number",
+      "mixed_consumable_durable",
+      "regression",
+      "issue_6",
+      "realistic"
+    ]
   }
 ]
