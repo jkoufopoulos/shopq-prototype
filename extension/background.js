@@ -50,12 +50,15 @@ importScripts(
   'modules/enrichment/evidence.js',
   'modules/enrichment/policy.js',
   // Diagnostics
+  'modules/diagnostics/activity.js',
   'modules/diagnostics/logger.js',
   'modules/returns/api.js'
   // NOTE: linker.js, hints.js, classifier.js, extractor.js are NOT loaded.
   // They define the old local extraction pipeline (P2-P5), superseded by
   // the stateless backend API. Files are preserved for tests and reference.
 );
+
+watchForProblems('worker');
 
 console.log(`🛒 Reclaim: Background service worker loaded v${CONFIG.VERSION}`);
 
@@ -415,12 +418,14 @@ chrome.runtime.onInstalled.addListener((details) => {
 
     if (details.reason === 'install') {
       console.log('🎉 Reclaim installed');
+      await recordVersion('install', CONFIG.VERSION);
       // Onboarding now handled in-sidebar (returns-sidebar-inner.js)
       // SEC-002: User ID will be set lazily when auth happens via getAuthenticatedUserId()
       // Don't set default_user - proper user isolation requires real Google user ID
       // Initial scan will be triggered by refresh system when Gmail is opened
     } else if (details.reason === 'update') {
       console.log(`📦 Reclaim updated to v${CONFIG.VERSION}`);
+      await recordVersion('update', CONFIG.VERSION);
       await checkAllEmailsAgain();
       console.log('🔄 Scan state reset — cards preserved, emails will be re-evaluated');
     }

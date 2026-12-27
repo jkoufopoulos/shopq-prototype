@@ -147,6 +147,8 @@ async function triggerScan(window_days, trigger) {
 
   refreshState.scanInProgress = true;
   refreshState.lastScanStart = Date.now();
+  const startedAt = refreshState.lastScanStart;
+  await recordScanStart({ at: startedAt, trigger, window_days: effective_window_days });
 
   console.log(REFRESH_LOG_PREFIX, 'SCAN_TRIGGER', trigger, `window=${effective_window_days}d`);
 
@@ -173,6 +175,7 @@ async function triggerScan(window_days, trigger) {
 
     refreshState.lastScanEnd = Date.now();
     console.log(REFRESH_LOG_PREFIX, 'SCAN_SUCCESS', trigger, result.stats);
+    await recordScanEnd(startedAt, { result });
 
     // Notify Gmail tab so sidebar can refresh (auto-scans are otherwise invisible to UI)
     if (refreshState.gmailTabId) {
@@ -187,6 +190,7 @@ async function triggerScan(window_days, trigger) {
 
   } catch (error) {
     console.error(REFRESH_LOG_PREFIX, 'SCAN_FAILED', trigger, error.message);
+    await recordScanEnd(startedAt, { error });
 
     // Tell the Gmail tab the scan failed so the sidebar can clear its scanning
     // animation and show a real error + retry, instead of being stuck on an

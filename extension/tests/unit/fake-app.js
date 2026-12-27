@@ -283,9 +283,11 @@ function makeApp({ config = {} } = {}) {
   const api = loadModuleFunctions('modules/returns/api.js', shared);
   const filter = loadModuleFunctions('modules/pipeline/filter.js', shared);
   const scanner = loadModuleFunctions('modules/sync/scanner.js', { ...shared, ...store, ...api, ...filter });
+  const activity = loadModuleFunctions('modules/diagnostics/activity.js', shared);
   const loadRefresh = () => loadModuleFunctions('modules/sync/refresh.js', {
     ...shared,
     ...store,
+    ...activity,
     scanPurchases: scanner.scanPurchases,
   });
   const refresh = loadRefresh();
@@ -304,6 +306,7 @@ function makeApp({ config = {} } = {}) {
     store,
     refresh,
     reminders,
+    activity,
     /** Run a scan the way Chrome would trigger it. Returns null if it was skipped. */
     scan: (trigger = 'tab_focus', windowDays = 7) => refresh.triggerScan(windowDays, trigger),
     /** Start the service worker again: storage stays, memory is lost. */

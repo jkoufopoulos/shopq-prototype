@@ -325,6 +325,9 @@ function initSharedContext() {
   baseContext.scanPurchases = async () => ({ success: true, stats: { capped: false } });
   baseContext.getBackfillComplete = async () => false;
   baseContext.setBackfillComplete = async () => {};
+  // From activity.js, which records what the "Copy report" button copies.
+  baseContext.recordScanStart = async () => {};
+  baseContext.recordScanEnd = async () => {};
 
   sharedContext = baseContext;
   return sharedContext;
@@ -421,6 +424,7 @@ async function runAllTests() {
     'realistic-emails.test.js',
     'reminders.test.js',
     'dates.test.js',
+    'report.test.js',
   ];
 
   for (const file of testFiles) {
