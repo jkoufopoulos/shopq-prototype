@@ -1018,7 +1018,8 @@ async function clearAllStorage() {
  * Called on extension update so cards persist across reloads while allowing
  * updated pipeline code to re-process emails.
  *
- * Clears: processed email IDs, scan timestamps, scan pause, template cache
+ * Clears: processed email IDs, scan timestamps, scan pause, template cache, and
+ *   the backfill flag, so that scans use the full window until one completes
  * Preserves: orders, indices, merchant rules, retry queue (the next scan may
  *   use a window too small to find those emails again)
  *
@@ -1031,6 +1032,7 @@ async function resetScanState() {
     [STORAGE_KEYS.LAST_SCAN_INTERNAL_DATE_MS]: 0,
     [STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS]: 0,
     [STORAGE_KEYS.TEMPLATE_CACHE]: {},
+    [STORAGE_KEYS.BACKFILL_COMPLETE]: false,
   });
   console.log(STORE_LOG_PREFIX, 'Reset scan state (preserved orders and merchant rules)');
 }

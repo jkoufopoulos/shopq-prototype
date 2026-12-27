@@ -209,6 +209,21 @@ async function triggerScan(window_days, trigger) {
 }
 
 /**
+ * Check every email in the full window again, for example after an update.
+ * Orders are kept.
+ *
+ * @returns {Promise<void>}
+ */
+async function checkAllEmailsAgain() {
+  await resetScanState();
+  // Read from storage at startup, before the reset. Left as it was, it would
+  // make the next triggers skip their scan as "too soon".
+  refreshState.lastScanEnd = 0;
+  // Gmail may already be open, in which case no trigger is on its way.
+  await startBackfillAlarm();
+}
+
+/**
  * Handle Gmail tab load event.
  * Triggers full scan if >6h since last scan or first scan.
  *

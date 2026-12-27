@@ -83,7 +83,14 @@ function makeChrome(clock) {
   const tabs = {
     open: [], // { id, windowId, url, active }
     get: async () => ({}),
-    query: async () => tabs.open.filter((tab) => tab.url.startsWith('https://mail.google.com/')),
+    onUpdated: makeEvent(),
+    onActivated: makeEvent(),
+    onRemoved: makeEvent(),
+    query: async (filter, callback) => {
+      const found = tabs.open.filter((tab) => tab.url.startsWith('https://mail.google.com/'));
+      callback?.(found);
+      return found;
+    },
     create: async ({ url }) => { tabs.open.push({ id: tabs.open.length + 1, windowId: 1, url, active: true }); },
     update: async (id, change) => { Object.assign(tabs.open.find((tab) => tab.id === id), change); },
     sendMessage: async () => {},
@@ -276,11 +283,12 @@ function makeApp({ config = {} } = {}) {
   const api = loadModuleFunctions('modules/returns/api.js', shared);
   const filter = loadModuleFunctions('modules/pipeline/filter.js', shared);
   const scanner = loadModuleFunctions('modules/sync/scanner.js', { ...shared, ...store, ...api, ...filter });
-  const refresh = loadModuleFunctions('modules/sync/refresh.js', {
+  const loadRefresh = () => loadModuleFunctions('modules/sync/refresh.js', {
     ...shared,
     ...store,
     scanPurchases: scanner.scanPurchases,
   });
+  const refresh = loadRefresh();
   const lifecycle = loadModuleFunctions('modules/pipeline/lifecycle.js', { ...shared, ...store });
   const reminders = loadModuleFunctions('modules/sync/reminders.js', {
     ...shared,
@@ -298,6 +306,13 @@ function makeApp({ config = {} } = {}) {
     reminders,
     /** Run a scan the way Chrome would trigger it. Returns null if it was skipped. */
     scan: (trigger = 'tab_focus', windowDays = 7) => refresh.triggerScan(windowDays, trigger),
+    /** Start the service worker again: storage stays, memory is lost. */
+    restart: async () => {
+      const restarted = loadRefresh();
+      restarted.initializeRefreshSystem();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return restarted;
+    },
   };
 }
 

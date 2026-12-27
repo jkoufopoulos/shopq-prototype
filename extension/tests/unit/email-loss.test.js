@@ -191,6 +191,70 @@ describe('No email is lost - the extension updates', () => {
   });
 });
 
+describe('No email is lost - older emails are checked again after an update', () => {
+  /** An app that has checked everything, updated `sinceScanMs` after its last scan. */
+  async function updatedApp(sinceScanMs) {
+    const app = makeApp();
+    app.gmail.receive('old-order', { ageMs: 40 * DAY });
+    app.gmail.receive('new-order', { ageMs: DAY });
+    await app.scan('gmail_load', 60);
+    app.backend.answered.length = 0;
+    app.clock.advance(sinceScanMs);
+
+    app.refresh = await app.restart();
+    await app.refresh.checkAllEmailsAgain();
+    return app;
+  }
+
+  for (const [when, sinceScanMs] of [['5 minutes', 5 * MINUTE], ['90 minutes', 90 * MINUTE], ['7 hours', 7 * HOUR]]) {
+    it(`when Gmail loads, ${when} after the last scan`, async () => {
+      const app = await updatedApp(sinceScanMs);
+      await app.refresh.onGmailLoad();
+      assertEqual(sorted(app.backend.answered), ['new-order', 'old-order'], 'Both are checked');
+    });
+
+    it(`when the user switches to Gmail, ${when} after the last scan`, async () => {
+      const app = await updatedApp(sinceScanMs);
+      await app.refresh.onTabFocus();
+      assertEqual(sorted(app.backend.answered), ['new-order', 'old-order'], 'Both are checked');
+    });
+  }
+
+  it('by itself, when nobody touches the open Gmail tab', async () => {
+    const app = await updatedApp(5 * MINUTE);
+    const alarm = app.chrome.alarms.active.returnwatch_backfill_scan;
+    assert(alarm, 'An alarm is set');
+    assert(alarm.scheduledTime <= app.clock.now + MINUTE, 'It goes off within a minute');
+    await app.refresh.onBackfillAlarm();
+    assertEqual(sorted(app.backend.answered), ['new-order', 'old-order'], 'Both are checked');
+  });
+
+  it('also if Chrome stops the extension before the check', async () => {
+    const app = await updatedApp(5 * MINUTE);
+    const restarted = await app.restart();
+    await restarted.onTabFocus();
+    assertEqual(sorted(app.backend.answered), ['new-order', 'old-order'], 'Both are checked');
+  });
+
+  it('only once', async () => {
+    const app = await updatedApp(5 * MINUTE);
+    await app.refresh.onGmailLoad();
+    app.clock.advance(HOUR);
+    await app.refresh.onTabFocus();
+    assertEqual(app.backend.answered.length, 2, 'The next scan sends nothing again');
+    assert(!app.chrome.alarms.active.returnwatch_backfill_scan, 'The alarm is off');
+  });
+
+  it('but not after a normal restart', async () => {
+    const app = makeApp();
+    app.gmail.receive('old-order', { ageMs: 40 * DAY });
+    await app.scan('gmail_load', 60);
+    app.clock.advance(5 * MINUTE);
+    const restarted = await app.restart();
+    assertEqual(await restarted.onGmailLoad(), null, 'No scan');
+  });
+});
+
 describe('No email is lost - the backend fails', () => {
   it('retries a batch that failed while later batches went through', async () => {
     const app = makeApp();
