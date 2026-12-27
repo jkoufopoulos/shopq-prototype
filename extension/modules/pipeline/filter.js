@@ -56,7 +56,7 @@ const BLOCKED_DOMAINS = {
   // NOTE: amazon.com is NOT blocked by domain - legitimate retail purchases come from it.
   // Digital Amazon purchases are blocked by keywords (ebook, kindle edition, etc.)
   digital: [
-    'apple.com',        // App Store, iTunes
+    'apple.com',        // App Store, iTunes; see PHYSICAL_STORE_HOSTS
     'itunes.com',
     'google.com',       // Play Store
     'play.google.com',
@@ -269,6 +269,10 @@ const BLOCKED_KEYWORDS = {
   ],
 };
 
+// Senders of physical orders whose domain is blocked for its digital ones.
+// Keep in step with PHYSICAL_STORE_HOSTS in reclaim/returns/filter_data.py.
+const PHYSICAL_STORE_HOSTS = new Set(['orders.apple.com']);
+
 // Flatten domain lists for quick lookup
 const BLOCKED_DOMAIN_SET = new Set(
   Object.values(BLOCKED_DOMAINS).flat()
@@ -378,7 +382,8 @@ function filterEmail(from_address, subject, snippet) {
   const merchant_domain = extractMerchantDomain(from_address);
 
   // Check domain blocklist
-  if (isDomainBlocked(merchant_domain)) {
+  const host = (from_address || '').split('@').pop().replace(/[>\s]/g, '').toLowerCase();
+  if (isDomainBlocked(merchant_domain) && !PHYSICAL_STORE_HOSTS.has(host)) {
     const category = getBlockedCategory(merchant_domain);
     const reason = `domain_blocked: ${merchant_domain} (${category})`;
     console.log(FILTER_LOG_PREFIX, 'FILTER_BLOCKED', reason);

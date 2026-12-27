@@ -340,7 +340,7 @@ async function upsertOrder(order) {
     // Prefer non-empty values from either source
     order.delivery_date = order.delivery_date || existing.delivery_date;
     order.return_by_date = order.return_by_date || existing.return_by_date;
-    order.order_id = order.order_id || existing.order_id;
+    order.order_id = order.order_id || (hasOrderNumber(existing) ? existing.order_id : undefined);
     order.tracking_number = order.tracking_number || existing.tracking_number;
     order.return_portal_link = order.return_portal_link || existing.return_portal_link;
     order.evidence_quote = order.evidence_quote || existing.evidence_quote;

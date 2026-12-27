@@ -29,6 +29,17 @@ function getEffectiveMatchTime(order) {
   return new Date(raw).getTime() || Date.now();
 }
 
+/**
+ * Older versions saved the server's privacy mask ("[PHONE]8") as the order
+ * number. Several orders can have the same mask, so it doesn't count as one.
+ *
+ * @param {Order} order
+ * @returns {boolean}
+ */
+function hasOrderNumber(order) {
+  return Boolean(order.order_id) && !order.order_id.includes('[');
+}
+
 // computeNormalizedMerchant() is defined in store.js (uses _resolutionStats state)
 
 // ============================================================
@@ -144,10 +155,17 @@ function resolveMatchingOrder(newOrder, orders, orderIdIndex, trackingIndex, mer
     }
   }
 
+  // --- Match 2: Same email, read again ---
+  // Every email has to match: the server may put a second order's on one card.
+  const sameEmail = Object.values(orders).find((stored) => !hasOrderNumber(stored)
+    && newOrder.source_email_ids?.length > 0
+    && newOrder.source_email_ids.every((id) => stored.source_email_ids?.includes(id)));
+  if (sameEmail) return sameEmail.order_key;
+
   // The same item ordered again after a cancellation is a new order.
   if (newOrder.order_status === 'cancelled') return null;
 
-  // --- Match 2: Fuzzy match (merchant-scoped) ---
+  // --- Match 3: Fuzzy match (merchant-scoped) ---
   const merchant = computeNormalizedMerchant(newOrder);
   if (!merchant) {
     console.log(RESOLUTION_LOG_PREFIX, 'NO_MATCH', 'no merchant for fuzzy');

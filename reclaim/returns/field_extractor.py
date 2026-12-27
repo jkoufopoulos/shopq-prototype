@@ -268,6 +268,27 @@ class ReturnFieldExtractor:
     )
 
     @staticmethod
+    def _unmask_order_number(order_num: str | None, text: str) -> str | None:
+        """Find the order number that redact_pii() hid from Gemini.
+
+        Gemini sees "[PHONE]8" for 53512345678 and answers with that. The email
+        has the real number. A number that is hidden whole stays unknown, because
+        the shop's phone number looks the same.
+        """
+        if not order_num or "[" not in order_num:
+            return order_num
+        if not any(c.isdigit() for c in order_num):
+            return None
+
+        fitting = {
+            token
+            for token in re.findall(r"[A-Z0-9][\w/-]*", text, re.IGNORECASE)
+            if len(token) <= PIPELINE_ORDER_NUM_MAX_LEN
+            and redact_pii(token) == order_num.strip(" #")
+        }
+        return fitting.pop() if len(fitting) == 1 else None
+
+    @staticmethod
     def _validate_order_number(order_num: str | None) -> str | None:
         """Validate and clean an extracted order number.
 
@@ -288,6 +309,11 @@ class ReturnFieldExtractor:
             or len(cleaned) < PIPELINE_ORDER_NUM_MIN_LEN
             or len(cleaned) > PIPELINE_ORDER_NUM_MAX_LEN
         ):
+            return None
+
+        # Reject what redact_pii() left of a number that looks like a phone number.
+        # Two orders with the same mask would be merged into one.
+        if "[" in cleaned or re.fullmatch(r"(?:PHONE|CARD|SSN|ZIP)\d*", cleaned):
             return None
 
         # Reject if it's a common word
@@ -408,7 +434,9 @@ class ReturnFieldExtractor:
             return_confidence=return_confidence,
             order_number=(
                 self._validate_order_number(rules_fields.get("order_number"))
-                or self._validate_order_number(llm_fields.get("order_number"))
+                or self._validate_order_number(
+                    self._unmask_order_number(llm_fields.get("order_number"), f"{subject}\n{body}")
+                )
             ),
             amount=llm_fields.get("amount"),
             currency=llm_fields.get("currency", "USD"),
