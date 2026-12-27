@@ -77,3 +77,57 @@ describe('Crypto - no double-encryption (decrypt-failure amplifier)', () => {
     assertEqual(dec.tracking_number, '1Z999', 'tracking_number round-trips');
   });
 });
+
+describe('Crypto - values locked with a key that is gone', () => {
+  // Until 2026-12-21 the key was lost on every restart, but the orders were not.
+  async function orderWithLostKey() {
+    const chromeMock = makeStatefulChromeStorage();
+    const crypto = loadModuleFunctions('modules/storage/crypto.js', { chrome: chromeMock });
+    const stored = await crypto.encryptOrder({ order_id: 'A1', amount: 42, item_summary: 'Mug' });
+    await chromeMock.storage.local.set({ encryption_key_material: undefined });
+    return { chromeMock, crypto, stored };
+  }
+
+  it('are left out, so that they are not shown, compared or read again', async () => {
+    const { crypto, stored } = await orderWithLostKey();
+    const order = await crypto.decryptOrder(stored);
+    assertEqual(order, { item_summary: 'Mug' }, 'Only what can be read');
+    assertEqual(await crypto.decryptOrder(await crypto.encryptOrder(order)), order, 'Same after saving');
+  });
+
+  it('are kept if the key could not be loaded this time', async () => {
+    const { chromeMock, crypto, stored } = await orderWithLostKey();
+    chromeMock.storage.local.get = async () => { throw new Error('storage is busy'); };
+    assertEqual(await crypto.decryptOrder(stored), stored, 'Nothing is thrown away');
+  });
+
+  it('do not come from saving several orders at once on a new install', async () => {
+    const crypto = loadModuleFunctions('modules/storage/crypto.js', { chrome: makeStatefulChromeStorage() });
+    const ids = ['A1', 'A2', 'A3', 'A4'];
+    const stored = await Promise.all(ids.map((order_id) => crypto.encryptOrder({ order_id })));
+    const back = await Promise.all(stored.map((order) => crypto.decryptOrder(order)));
+    assertEqual(back.map((order) => order.order_id), ids, 'All were locked with the same key');
+  });
+
+  it('do not keep an order apart from its later emails', async () => {
+    const { makeApp } = require('./fake-app.js');
+    const chromeMock = makeStatefulChromeStorage();
+    const crypto = loadModuleFunctions('modules/storage/crypto.js', { chrome: chromeMock });
+    const { store, chrome } = makeApp();
+    const lost = await crypto.encryptOrder({
+      order_key: 'k-old', user_id: 'u', merchant_domain: 'allbirds.com', merchant_display_name: 'Allbirds',
+      normalized_merchant: 'allbirds', order_id: 'A1', item_summary: 'Wool Runner Mizzle Shoes',
+      order_status: 'active', source_email_ids: ['m1'], purchase_date: '2026-01-10', match_time: '2026-01-10',
+    });
+    await chrome.storage.local.set({
+      orders_by_key: { 'k-old': lost }, order_keys_by_merchant: { allbirds: ['k-old'] },
+    });
+    const { order_id_encrypted, ...details } = lost;
+    await store.upsertOrder({
+      ...details, order_key: 'k-new', order_id: 'A1', source_email_ids: ['m2'], purchase_date: '2026-01-11',
+    });
+    const orders = await store.getAllOrders();
+    assertEqual(orders.length, 1, 'One order');
+    assertEqual(orders[0].order_id, 'A1', 'With its number again');
+  });
+});
