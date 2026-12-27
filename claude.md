@@ -155,6 +155,16 @@ PYTHONPATH=. RECLAIM_USE_LLM=false pytest reclaim/tests/test_extraction_pipeline
 
 Note: the repo-root `tests/` directory holds eval scripts (`tests/eval/`), not pytest tests.
 
+`tests/eval/realistic_emails.py` has made-up emails that are as messy as real ones. The server
+and extension tests replay the AI's saved answers to them. If a prompt, the model or the email
+clean-up changes, those tests fail until the answers are recorded again with the live AI:
+
+```bash
+PYTHONPATH=. python tests/eval/record_realistic.py   # then read the diff
+```
+
+Never put a real email in the repository, not even a shortened one. Copy its structure instead.
+
 ## Common Tasks
 
 ### Adding a New Merchant

@@ -59,6 +59,9 @@ _NUMBER_IN_TEXT = {
     "return_window_days": re.compile(r"\D*?(\d{1,3})[\s-]*days?\b\D*", re.IGNORECASE),
 }
 
+# What an order is called if the email doesn't say what was bought.
+UNNAMED_ITEM = "Purchase"
+
 # Without these the store's default applies, which can be later than the real deadline.
 _NEVER_LEFT_OUT = {"explicit_return_by", "return_window_days"}
 
@@ -333,6 +336,7 @@ class ReturnFieldExtractor:
         body: str,
         merchant_domain: str,
         received_at: datetime | None = None,
+        original: tuple[str, str] | None = None,
     ) -> ExtractedFields:
         """
         Extract all fields from a purchase email.
@@ -343,6 +347,9 @@ class ReturnFieldExtractor:
             body: Email body text
             merchant_domain: Sender domain (for merchant rule lookup)
             received_at: When the email was received (fallback anchor date)
+            original: Subject and body as they were before links and the customer
+                were removed. Never sent to the AI. Order numbers and links are
+                looked up in them.
 
         Returns:
             ExtractedFields with all available data
@@ -356,7 +363,8 @@ class ReturnFieldExtractor:
             - Logs extraction events
         """
         # Start with rules-based extraction
-        rules_fields = self._extract_with_rules(body, subject)
+        original_subject, original_body = original or (subject, body)
+        rules_fields = self._extract_with_rules(original_body, original_subject)
 
         # LLM extraction for complex fields
         if _use_llm():
@@ -385,7 +393,7 @@ class ReturnFieldExtractor:
         elif llm_fields:
             # LLM ran successfully and explicitly said it couldn't find a
             # specific product name -- trust that over a heuristic guess.
-            item_summary = "Purchase"
+            item_summary = UNNAMED_ITEM
         else:
             # LLM never ran (disabled) -- the heuristic fallback is the best
             # signal available.
@@ -396,11 +404,16 @@ class ReturnFieldExtractor:
         # (shared with extractor.py's empty-card rejection check, so the
         # two can't silently disagree on what counts as "generic" again).
         if item_summary.strip().rstrip(".!").lower() in GENERIC_ITEM_SUMMARY_PHRASES:
-            item_summary = "Purchase"
+            item_summary = UNNAMED_ITEM
 
         # Dates - prefer explicit, then LLM, then rules
         order_date = self._parse_date(llm_fields.get("order_date"))
-        delivery_date = self._parse_date(llm_fields.get("delivery_date"))
+        delivery_date = self._validate_date_against_email(
+            self._parse_date(llm_fields.get("delivery_date")), received_at
+        )
+        delivered = bool(
+            delivery_date and received_at and delivery_date.date() <= received_at.date()
+        )
         explicit_return_by = self._parse_date(llm_fields.get("explicit_return_by"))
 
         # Get return policy info from LLM
@@ -429,13 +442,17 @@ class ReturnFieldExtractor:
             item_summary=item_summary,
             order_date=order_date,
             delivery_date=delivery_date,
+            delivered=delivered,
             explicit_return_by=explicit_return_by,
+            return_window_days=return_window_days if (return_window_days or 0) > 0 else None,
             return_by_date=return_by_date,
             return_confidence=return_confidence,
             order_number=(
                 self._validate_order_number(rules_fields.get("order_number"))
                 or self._validate_order_number(
-                    self._unmask_order_number(llm_fields.get("order_number"), f"{subject}\n{body}")
+                    self._unmask_order_number(
+                        llm_fields.get("order_number"), f"{original_subject}\n{original_body}"
+                    )
                 )
             ),
             amount=llm_fields.get("amount"),
@@ -608,17 +625,20 @@ class ReturnFieldExtractor:
         if explicit_return_by:
             return explicit_return_by, ReturnConfidence.EXACT
 
+        merchants = self.merchant_rules.get("merchants", {})
+        rule = merchants.get(merchant_domain) or merchants.get("_default")
+
         # P2: Return window from email (with quote evidence)
         if return_window_days and return_window_days > 0:
-            anchor = delivery_date or order_date or received_at
+            if rule and rule.get("anchor") == "order":
+                anchor = order_date or received_at
+            else:
+                anchor = delivery_date or order_date or received_at
             if anchor:
                 return_by = anchor + timedelta(days=return_window_days)
                 return return_by, ReturnConfidence.ESTIMATED
 
         # P3: Use merchant rules as fallback
-        merchants = self.merchant_rules.get("merchants", {})
-        rule = merchants.get(merchant_domain) or merchants.get("_default")
-
         if rule:
             days = rule.get("days", PIPELINE_DEFAULT_RETURN_DAYS)
             anchor_type = rule.get("anchor", "delivery")

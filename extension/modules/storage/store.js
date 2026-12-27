@@ -271,6 +271,70 @@ async function findOrderByTracking(tracking_number) {
 
 // resolveMatchingOrder() is provided by resolution.js (loaded earlier via importScripts)
 
+/** What the backend calls an order if the email doesn't say what was bought. */
+const UNNAMED_ITEM = 'Purchase';
+
+/** The earlier of two ISO dates, either of which can be missing. */
+function earlierDate(a, b) {
+  return a && b ? (a < b ? a : b) : a || b;
+}
+
+/**
+ * Complete an order with the delivery date, return window and deadline of
+ * another record of the same order.
+ *
+ * Each email knows only a part: the confirmation has the policy and an estimate
+ * of the delivery date, which the delivery email replaces. Where two emails
+ * disagree, the earlier deadline counts: too early beats too late, and the
+ * result doesn't depend on which of them is processed first. Only a deadline
+ * that the user entered is never replaced.
+ *
+ * @param {Order} order - Updated in place
+ * @param {Order} other
+ */
+async function combineDeliveryAndDeadline(order, other) {
+  const both = [order, other];
+  const isExact = (o) => o.return_by_date && o.deadline_confidence === DEADLINE_CONFIDENCE.EXACT;
+  const entered = both.find((o) => o.return_by_date && o.return_by_date_entered);
+  const exact = both.filter(isExact);
+  const facts = (o) => [o.delivery_date, o.estimated_delivery_date, o.return_window_days].join();
+  const isNew = facts(order) !== facts(other);
+
+  // What to fall back on: the record that knows most about the delivery.
+  const known = (o) => (o.delivery_date ? 2 : o.estimated_delivery_date ? 1 : 0);
+  const candidates = both.filter((o) => o.return_by_date);
+  const best = candidates.filter((o) => known(o) === Math.max(...candidates.map(known)));
+
+  order.delivery_date = earlierDate(order.delivery_date, other.delivery_date);
+  order.estimated_delivery_date = earlierDate(order.estimated_delivery_date, other.estimated_delivery_date);
+  order.return_window_days = Math.min(...both.map((o) => o.return_window_days || Infinity));
+  if (order.return_window_days === Infinity) order.return_window_days = undefined;
+
+  if (entered || exact.length > 0) {
+    order.return_by_date = entered ? entered.return_by_date
+      : exact.map((o) => o.return_by_date).reduce(earlierDate);
+    order.return_by_date_entered = Boolean(entered) || undefined;
+    order.deadline_confidence = DEADLINE_CONFIDENCE.EXACT;
+    return;
+  }
+
+  if (best.length > 0) {
+    order.deadline_confidence = best[0].deadline_confidence;
+    order.return_by_date = best.map((o) => o.return_by_date).reduce(earlierDate);
+  }
+  if (!isNew) return;
+
+  // Unknown for a store without a rule, if no email names a window. The backend
+  // has already used its default for those, so keep that.
+  const recomputed = await computeReturnByDate(order);
+  if (!recomputed.return_by_date) return;
+  order.return_by_date = recomputed.return_by_date;
+  order.deadline_confidence = recomputed.deadline_confidence;
+  console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHORED', order.order_key,
+    'new anchor:', order.delivery_date || order.estimated_delivery_date,
+    'new deadline:', order.return_by_date);
+}
+
 /**
  * Upsert (create or update) an Order.
  * Automatically maintains indices and updates timestamps.
@@ -338,50 +402,18 @@ async function upsertOrder(order) {
     order.match_time = existing.match_time || existing.purchase_date || existing.created_at;
 
     // Prefer non-empty values from either source
-    order.delivery_date = order.delivery_date || existing.delivery_date;
-    order.return_by_date = order.return_by_date || existing.return_by_date;
     order.order_id = order.order_id || (hasOrderNumber(existing) ? existing.order_id : undefined);
     order.tracking_number = order.tracking_number || existing.tracking_number;
     order.return_portal_link = order.return_portal_link || existing.return_portal_link;
     order.evidence_quote = order.evidence_quote || existing.evidence_quote;
     order.amount = order.amount || existing.amount;
 
-    // Prefer higher-confidence deadline
-    if (existing.deadline_confidence === 'exact' && order.deadline_confidence !== 'exact') {
-      order.deadline_confidence = existing.deadline_confidence;
-      order.return_by_date = existing.return_by_date;
+    // The email of this order that names the products isn't always the last one.
+    if (!order.item_summary || (order.item_summary === UNNAMED_ITEM && existing.item_summary)) {
+      order.item_summary = existing.item_summary;
     }
 
-    // Recalculate return_by_date when anchor date improves (delivery date obtained).
-    // This ensures the deadline shifts from estimated_delivery → actual delivery anchor.
-    const anchorImproved =
-      (!existing.delivery_date && order.delivery_date) ||
-      (!existing.delivery_date && !existing.estimated_delivery_date && order.estimated_delivery_date);
-
-    if (anchorImproved && order.deadline_confidence !== DEADLINE_CONFIDENCE.EXACT) {
-      const recomputed = await computeReturnByDate(order);
-      // Never let a reanchor downgrade an already-known deadline to unknown.
-      // computeReturnByDate() needs return_window_days/explicit_return_by_date,
-      // neither of which the backend ever sends to the client (only the
-      // already-computed return_by_date/confidence do) — so for merchants
-      // whose domain isn't in the client's own merchant-rules lookup (e.g.
-      // Shopify's shared *.shopifyemail.com relay domain instead of the
-      // storefront's real domain), this recompute silently returns UNKNOWN
-      // even when `existing` already holds a perfectly good answer from an
-      // earlier email in the same order.
-      if (recomputed.return_by_date || !existing.return_by_date) {
-        order.return_by_date = recomputed.return_by_date;
-        order.deadline_confidence = recomputed.deadline_confidence;
-        console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHORED', order.order_key,
-          'new anchor:', order.delivery_date || order.estimated_delivery_date,
-          'new deadline:', order.return_by_date);
-      } else {
-        order.return_by_date = existing.return_by_date;
-        order.deadline_confidence = existing.deadline_confidence;
-        console.log(STORE_LOG_PREFIX, 'DEADLINE_REANCHOR_SKIPPED', order.order_key,
-          'recompute returned unknown — kept existing deadline:', existing.return_by_date);
-      }
-    }
+    await combineDeliveryAndDeadline(order, existing);
   }
 
   // Update timestamp
@@ -554,16 +586,14 @@ async function mergeOrders(target_order_key, source_order_key) {
     }
   }
 
-  // Merge dates (prefer earlier purchase_date, later ship/delivery)
+  // Merge dates (prefer earlier purchase_date)
   if (source.purchase_date && (!target.purchase_date || source.purchase_date < target.purchase_date)) {
     target.purchase_date = source.purchase_date;
   }
   if (source.ship_date && !target.ship_date) {
     target.ship_date = source.ship_date;
   }
-  if (source.delivery_date && !target.delivery_date) {
-    target.delivery_date = source.delivery_date;
-  }
+  await combineDeliveryAndDeadline(target, source);
 
   // Merge tracking_number if target doesn't have one
   if (source.tracking_number && !target.tracking_number) {

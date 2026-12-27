@@ -94,6 +94,8 @@ class ExtractedCard(BaseModel):
     currency: str = "USD"
     order_date: str | None = None
     delivery_date: str | None = None
+    delivered: bool = False  # delivery_date is when it arrived, not an estimate
+    return_window_days: int | None = None  # only if an email says so
     return_by_date: str | None = None
     return_portal_link: str | None = None
     shipping_tracking_link: str | None = None
@@ -190,7 +192,9 @@ async def extract_emails(
 
         extractor = ReturnableReceiptExtractor()
         loop = asyncio.get_running_loop()
-        results = await loop.run_in_executor(None, extractor.process_email_batch, user_id, emails)
+        results = await loop.run_in_executor(
+            None, extractor.process_email_batch, user_id, emails, user.name
+        )
 
         # Build response
         stats = ExtractStats(
@@ -256,6 +260,8 @@ async def extract_emails(
                             delivery_date=card.delivery_date.isoformat()
                             if card.delivery_date
                             else None,
+                            delivered=card.delivered,
+                            return_window_days=card.return_window_days,
                             return_by_date=card.return_by_date.isoformat()
                             if card.return_by_date
                             else None,

@@ -1,0 +1,602 @@
+[
+ {
+  "name": "apple",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-09-30",
+   "number": "W7714402918",
+   "item": "Pencil",
+   "delivered": null
+  },
+  "cards": [
+   {
+    "id": "card-apple-1",
+    "merchant": "Apple Store",
+    "merchant_domain": "apple.com",
+    "item_summary": "Apple Pencil Pro, Paperlike Screen Protector",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "apple-1"
+    ],
+    "order_number": "W7714402918",
+    "amount": 183.52,
+    "currency": "USD",
+    "order_date": "2026-09-14T00:00:00",
+    "delivery_date": "2026-09-16T00:00:00",
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-09-30T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-apple-2",
+    "merchant": "Apple Store",
+    "merchant_domain": "apple.com",
+    "item_summary": "Apple Pencil Pro",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "apple-2"
+    ],
+    "order_number": "W7714402918",
+    "amount": null,
+    "currency": "USD",
+    "order_date": "2026-09-14T00:00:00",
+    "delivery_date": "2026-09-16T00:00:00",
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-09-30T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-apple-3",
+    "merchant": "Apple Store",
+    "merchant_domain": "apple.com",
+    "item_summary": "Paperlike Screen Protector",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "apple-3"
+    ],
+    "order_number": "W7714402918",
+    "amount": null,
+    "currency": "USD",
+    "order_date": "2026-09-14T00:00:00",
+    "delivery_date": "2026-09-16T00:00:00",
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-09-30T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   }
+  ]
+ },
+ {
+  "name": "filler",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-11-06",
+   "number": "27719043",
+   "item": null,
+   "delivered": "2026-10-07"
+  },
+  "cards": [
+   {
+    "id": "card-filler-1",
+    "merchant": "NORDHEM",
+    "merchant_domain": "nordhem.example",
+    "item_summary": "Purchase",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "filler-1"
+    ],
+    "order_number": "27719043",
+    "amount": 63.0,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-10-09T00:00:00",
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-11-08T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-filler-2",
+    "merchant": "NORDHEM",
+    "merchant_domain": "nordhem.example",
+    "item_summary": "Purchase",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "filler-2"
+    ],
+    "order_number": "27719043",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-10-07T00:00:00",
+    "delivered": true,
+    "return_window_days": null,
+    "return_by_date": "2026-11-06T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "To initiate an online return, please follow the steps in the return portal here"
+   }
+  ]
+ },
+ {
+  "name": "stub",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-11-15",
+   "number": "5641870023",
+   "item": "Field Jacket",
+   "delivered": "2026-10-16"
+  },
+  "cards": [
+   {
+    "id": "card-stub-1",
+    "merchant": "Harlow & Pike",
+    "merchant_domain": "harlowpike.example",
+    "item_summary": "Waxed Canvas Field Jacket",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "stub-1"
+    ],
+    "order_number": "5641870023",
+    "amount": 248.0,
+    "currency": "USD",
+    "order_date": "2026-10-12T00:00:00",
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-11-11T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-stub-2",
+    "merchant": "Harlow & Pike",
+    "merchant_domain": "harlowpike.example",
+    "item_summary": "Waxed Canvas Field Jacket",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "stub-2"
+    ],
+    "order_number": "5641870023",
+    "amount": null,
+    "currency": "USD",
+    "order_date": "2026-10-12T00:00:00",
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-11-11T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-stub-3",
+    "merchant": "Harlow & Pike",
+    "merchant_domain": "harlowpike.example",
+    "item_summary": "Waxed Canvas Field Jacket Color: Olive Size: M",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "stub-3"
+    ],
+    "order_number": "5641870023",
+    "amount": null,
+    "currency": "USD",
+    "order_date": "2026-10-12T00:00:00",
+    "delivery_date": "2026-10-16T00:00:00",
+    "delivered": true,
+    "return_window_days": null,
+    "return_by_date": "2026-11-15T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "To start a free return or exchange, click here."
+   }
+  ]
+ },
+ {
+  "name": "etsy",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-11-11",
+   "number": "4417730926",
+   "item": "Walnut",
+   "delivered": "2026-10-28"
+  },
+  "cards": [
+   {
+    "id": "card-etsy-1",
+    "merchant": "Etsy",
+    "merchant_domain": "etsy.com",
+    "item_summary": "Vintage Walnut Serving Tray, Carved Handles, Danish Mid-Century...",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "etsy-1"
+    ],
+    "order_number": "4417730926",
+    "amount": 84.5,
+    "currency": "USD",
+    "order_date": "2026-10-20T00:00:00",
+    "delivery_date": "2026-11-06T00:00:00",
+    "delivered": false,
+    "return_window_days": 14,
+    "return_by_date": "2026-11-20T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "Returns accepted within 14 days of delivery"
+   },
+   {
+    "id": "card-etsy-2",
+    "merchant": "Etsy",
+    "merchant_domain": "etsy.com",
+    "item_summary": "Vintage Walnut Serving Tray, Carved Handles, Danish Mid-Century...",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "etsy-2"
+    ],
+    "order_number": "4417730926",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-11-06T00:00:00",
+    "delivered": false,
+    "return_window_days": 14,
+    "return_by_date": "2026-11-20T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "Returns accepted within 14 days of delivery"
+   },
+   {
+    "id": "card-etsy-3",
+    "merchant": "OldHarborFinds",
+    "merchant_domain": "etsy.com",
+    "item_summary": "Vintage Walnut Serving Tray, Carved Handles, Danish Mid-Century...",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "etsy-3"
+    ],
+    "order_number": "4417730926",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-10-28T00:00:00",
+    "delivered": true,
+    "return_window_days": 14,
+    "return_by_date": "2026-11-11T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "Returns accepted within 14 days of delivery"
+   }
+  ]
+ },
+ {
+  "name": "css",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-11-20",
+   "number": "1048812",
+   "item": "Signet Ring",
+   "delivered": "2026-10-30"
+  },
+  "cards": [
+   {
+    "id": "card-css-1",
+    "merchant": "Tidewrought",
+    "merchant_domain": "tidewrought.example",
+    "item_summary": "Hammered Signet Ring (Silver) - M",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "css-1"
+    ],
+    "order_number": "1048812",
+    "amount": 71.99,
+    "currency": "USD",
+    "order_date": "2026-10-25T00:00:00",
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-11-24T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": "https://click.tidewrought.example/u/Y29udGFjdD1kYW5hLndoaXRmaWVsZEBleGFtcGxlLmNvbQ==/idA8ADM9fimNEiaqrBOw-HmLw6EX9I2EG9wSmJzKQdo23SaEOxZ86q_zSPsGaOxViGDYDGS2DnlJ0T5pEnUsTgE0XNMgBJaKVVfl0NuhEt_x_tw7ixQDhZgPfDP0PSuJkAsuzHt8Lex80DC7dRbC0fmQ0K1I3apK62TJCgNA614o0oo6Ktlucyyj3Wj2cS5r2IE4GzMDHi5eC3Cr3PyRbXA6-J2DWjHjcTb3OqHW7t2o7RiSU1cDy2ZtmxbSeRMyTgDHpwiIoMmvxhxl-CT50RtOEAQdL1SfbkHTuBmzi3L6EJ0Hk1m7qL_5pG66ffsaGy9xGegk_eIG9hnmYOH3HJOUnXEDwCLdqDhlKPOIsaSWWcJbRb3D5cLKB2Zi85e0HEoaGW-usx6plu3s0pAC5u1qfX9wc_JVE8d8kZbCgNU7osCZ54w3k9jUrPK710PZX4IOzZcBwYBx6AIIr2JivStGc8Ur7mYYAr_hib9-SAoHIWnALBMgnRx6tb1HFH7pYsH4aEMAI2Fqvmp4SCoiybb6J1qYUlV5n1yQPRCWMti4vTI3TTTqkLZGifVs26uUXGrtlEWKcZ_61gW0BRAzemg6NsLMHMsP-oQsSZLQTa_Gl9Fn4fFS0-ZLRJbHi8vzHX1nEM6sJ-CcYMD9uBu3_VkROGYxHerjkd79aigxKgdJooQUd6tmNsQofvmaNe_hjOOwo4jR-UVHkIaomA5ZlVIxrlIjQJR3tkyQVQTZaHvFe9L2jca7lG2HU1Zo6H-sTlzIcchbmQq9kOXRGR6v5iiu0_j_9YKg4HPGNXL2NLT7BfK9cZGOFQVblECmMjJ8n5nLbgYyLLpSfP-jp2g9NnOcc8HY6Pv3jSHbzt2Ed1pDrb1MEOZyavluJ9qsCEPYBMzB",
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-css-2",
+    "merchant": "Tidewrought",
+    "merchant_domain": "tidewrought.example",
+    "item_summary": "Hammered Signet Ring (Silver) - M",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "css-2"
+    ],
+    "order_number": "1048812",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-10-30T00:00:00",
+    "delivered": true,
+    "return_window_days": 21,
+    "return_by_date": "2026-11-20T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "You can send it back within 21 days of delivery."
+   }
+  ]
+ },
+ {
+  "name": "till receipt",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-12-08",
+   "number": "48215",
+   "item": "oven mitt",
+   "delivered": null
+  },
+  "cards": [
+   {
+    "id": "card-till-1",
+    "merchant": "Fernway",
+    "merchant_domain": "fernway.example",
+    "item_summary": "quilted oven mitt in striped cotton, the lakeside linen apron",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "till-1"
+    ],
+    "order_number": "48215",
+    "amount": 65.41,
+    "currency": "USD",
+    "order_date": "2026-11-08T00:00:00",
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": 30,
+    "return_by_date": "2026-12-08T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "Fernway takes back unused items\nfor a refund within 30 days of purchase. Bring this receipt."
+   }
+  ]
+ },
+ {
+  "name": "amazon",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-12-17",
+   "number": "112-5550001-0000001",
+   "item": null,
+   "delivered": "2026-11-17"
+  },
+  "cards": [
+   {
+    "id": "card-amazon-1",
+    "merchant": "Amazon",
+    "merchant_domain": "amazon.com",
+    "item_summary": "Purchase",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "amazon-1"
+    ],
+    "order_number": "112-5550001-0000001",
+    "amount": null,
+    "currency": "USD",
+    "order_date": "2026-11-14T00:00:00",
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-12-14T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": "https://www.amazon.com/progress-tracker/package?orderId=112-5550001-0000001&FIbRZf9P1tj-tTSQ_dqTGj1oPZXMzVZV4k8dTVfCIhwgB03AHfqhLvA3AnqM",
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-amazon-2",
+    "merchant": "Amazon",
+    "merchant_domain": "amazon.com",
+    "item_summary": "Purchase",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "amazon-2"
+    ],
+    "order_number": "112-5550001-0000001",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-11-17T00:00:00",
+    "delivered": true,
+    "return_window_days": null,
+    "return_by_date": "2026-12-17T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": "https://www.amazon.com/progress-tracker/package?orderId=112-5550001-0000001&FIbRZf9P1tj-tTSQ_dqTGj1oPZXMzVZV4k8dTVfCIhwgB03AHfqhLvA3AnqM",
+    "evidence_snippet": null
+   }
+  ]
+ },
+ {
+  "name": "gift",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-12-01",
+   "number": "LC-2093",
+   "item": "Grinder",
+   "delivered": null
+  },
+  "cards": [
+   {
+    "id": "card-gift-1",
+    "merchant": "Lowen Coffee Gear",
+    "merchant_domain": "lowenkaffee.example",
+    "item_summary": "Hand Coffee Grinder, Walnut",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "gift-1"
+    ],
+    "order_number": "LC-2093",
+    "amount": 92.0,
+    "currency": "USD",
+    "order_date": "2026-11-12T00:00:00",
+    "delivery_date": "2026-11-17T00:00:00",
+    "delivered": false,
+    "return_window_days": 14,
+    "return_by_date": "2026-12-01T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "You can return unused items within 14 days of delivery."
+   }
+  ]
+ },
+ {
+  "name": "split",
+  "known_gap": null,
+  "expected": {
+   "return_by": "2026-12-06",
+   "number": "JK-20418",
+   "item": "Dutch Oven",
+   "delivered": "2026-11-06"
+  },
+  "cards": [
+   {
+    "id": "card-split-1",
+    "merchant": "Juniper Kitchen",
+    "merchant_domain": "juniperkitchen.example",
+    "item_summary": "Enameled Dutch Oven, 5.5 qt, Olive Wood Spoon Set",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "split-1"
+    ],
+    "order_number": "JK-20418",
+    "amount": 221.0,
+    "currency": "USD",
+    "order_date": "2026-11-02T00:00:00",
+    "delivery_date": "2026-11-09T00:00:00",
+    "delivered": false,
+    "return_window_days": 30,
+    "return_by_date": "2026-12-09T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": "Free returns within 30 days of delivery."
+   },
+   {
+    "id": "card-split-2",
+    "merchant": "Juniper Kitchen",
+    "merchant_domain": "juniperkitchen.example",
+    "item_summary": "Olive Wood Spoon Set",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "split-2"
+    ],
+    "order_number": "JK-20418",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-11-06T00:00:00",
+    "delivered": true,
+    "return_window_days": null,
+    "return_by_date": "2026-12-06T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   },
+   {
+    "id": "card-split-3",
+    "merchant": "Juniper Kitchen",
+    "merchant_domain": "juniperkitchen.example",
+    "item_summary": "Enameled Dutch Oven, 5.5 qt",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "split-3"
+    ],
+    "order_number": "JK-20418",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": "2026-11-11T00:00:00",
+    "delivered": true,
+    "return_window_days": null,
+    "return_by_date": "2026-12-11T00:00:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": null,
+    "evidence_snippet": null
+   }
+  ]
+ },
+ {
+  "name": "amazon, vitamins and kitchen",
+  "known_gap": "one grocery word in the subject drops the whole order",
+  "expected": {
+   "return_by": "2026-12-16",
+   "number": "112-5550002-0000002",
+   "item": null,
+   "delivered": null
+  },
+  "cards": [
+   null
+  ]
+ },
+ {
+  "name": "receipt for an Apple service",
+  "known_gap": null,
+  "expected": {
+   "return_by": null,
+   "number": null,
+   "item": null,
+   "delivered": null
+  },
+  "cards": [
+   null
+  ]
+ },
+ {
+  "name": "digital download with a 13-digit number",
+  "known_gap": null,
+  "expected": {
+   "return_by": null,
+   "number": null,
+   "item": null,
+   "delivered": null
+  },
+  "cards": [
+   null
+  ]
+ },
+ {
+  "name": "message from a seller",
+  "known_gap": null,
+  "expected": {
+   "return_by": null,
+   "number": null,
+   "item": null,
+   "delivered": null
+  },
+  "cards": [
+   null
+  ]
+ }
+]

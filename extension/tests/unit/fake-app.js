@@ -268,7 +268,11 @@ function makeApp({ config = {} } = {}) {
     ...shared,
     computeNormalizedMerchant: (order) => store.computeNormalizedMerchant(order),
   });
-  const store = loadModuleFunctions('modules/storage/store.js', { ...shared, ...resolution });
+  const store = loadModuleFunctions('modules/storage/store.js', {
+    ...shared,
+    ...resolution,
+    computeReturnByDate: (order) => lifecycle.computeReturnByDate(order),
+  });
   const api = loadModuleFunctions('modules/returns/api.js', shared);
   const filter = loadModuleFunctions('modules/pipeline/filter.js', shared);
   const scanner = loadModuleFunctions('modules/sync/scanner.js', { ...shared, ...store, ...api, ...filter });

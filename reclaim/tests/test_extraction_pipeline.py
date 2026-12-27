@@ -594,7 +594,7 @@ class TestBatchConcurrency:
         call_log = []
         lock = threading.Lock()
 
-        def fake_process_one(_user_id, email):
+        def fake_process_one(_user_id, email, _customer_name):
             idx = int(email["id"].split("_")[1])
             # Earlier-indexed emails sleep longer, so they'd finish LAST in
             # wall-clock time if the implementation didn't preserve order.
@@ -629,7 +629,7 @@ class TestBatchConcurrency:
         lock = threading.Lock()
         state = {"in_flight": 0, "max_observed": 0}
 
-        def fake_process_one(_user_id, email):
+        def fake_process_one(_user_id, email, _customer_name):
             with lock:
                 state["in_flight"] += 1
                 state["max_observed"] = max(state["max_observed"], state["in_flight"])
@@ -676,7 +676,9 @@ def test_an_order_is_kept_when_an_email_in_the_batch_mentions_a_cancellation(mon
         "order": ExtractionResult(success=True, card=card, stage_reached="complete"),
         "failed": ExtractionResult(success=False, stage_reached="classifier"),
     }
-    monkeypatch.setattr(extractor, "_process_one_email", lambda _user, email: answers[email["id"]])
+    monkeypatch.setattr(
+        extractor, "_process_one_email", lambda _user, email, _name: answers[email["id"]]
+    )
 
     results = extractor.process_email_batch(
         "user",

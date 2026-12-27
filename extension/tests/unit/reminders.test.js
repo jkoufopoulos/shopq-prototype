@@ -93,7 +93,7 @@ describe('Reminders - when they come', () => {
     assertEqual(app.shown.length, 1, 'Reminded about the first deadline');
 
     const moved = app.dateIn(20);
-    await app.buy('Nike', { return_by_date: moved });
+    await app.buy('Nike', { return_by_date: moved, return_by_date_entered: true });
     await app.pass(21 * DAY);
 
     assertEqual(app.daysBefore(moved).slice(1), [7, 3, 1], 'Reminded about the new one');

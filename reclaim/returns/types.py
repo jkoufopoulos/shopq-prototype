@@ -54,7 +54,9 @@ class ExtractedFields:
     # Dates
     order_date: datetime | None = None
     delivery_date: datetime | None = None
+    delivered: bool = False  # delivery_date had passed when the email was sent
     explicit_return_by: datetime | None = None  # If found in email
+    return_window_days: int | None = None  # If found in email
 
     # Computed return-by
     return_by_date: datetime | None = None

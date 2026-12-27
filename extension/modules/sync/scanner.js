@@ -537,7 +537,10 @@ function convertReturnCardToOrder(card, user_id, received_at) {
     normalized_merchant: normalizedMerchant,
     order_id: card.order_number || undefined,
     purchase_date,
-    delivery_date: card.delivery_date || undefined,
+    // A backend from before `delivered` doesn't say which of the two it is.
+    delivery_date: (card.delivered !== false && card.delivery_date) || undefined,
+    estimated_delivery_date: (card.delivered === false && card.delivery_date) || undefined,
+    return_window_days: card.return_window_days || undefined,
     return_by_date: card.return_by_date || undefined,
     deadline_confidence: card.confidence || 'unknown',
     item_summary: card.item_summary || '',
