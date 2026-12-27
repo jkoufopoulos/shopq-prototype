@@ -287,6 +287,7 @@ async function upsertOrder(order) {
     STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID,
     STORAGE_KEYS.ORDER_KEY_BY_TRACKING,
     STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT,
+    STORAGE_KEYS.CANCELLED_ORDER_IDS,
   ]);
 
   // Decrypted in full: entity resolution below compares plaintext
@@ -296,6 +297,12 @@ async function upsertOrder(order) {
   const orderIdIndex = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
   const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
   const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
+
+  // Before the matching below, which keeps cancelled orders apart from new ones
+  const cancelledIds = result[STORAGE_KEYS.CANCELLED_ORDER_IDS] || [];
+  if (order.order_status === ORDER_STATUS.ACTIVE && cancelledIds.includes(order.order_id)) {
+    order.order_status = ORDER_STATUS.CANCELLED;
+  }
 
   // Entity resolution: if this order_key doesn't exist in storage,
   // check if it matches an existing order under a different key
@@ -468,7 +475,9 @@ async function updateOrderStatus(order_key, status) {
 
 /**
  * Cancel an order by its merchant order number (order_id).
- * Looks up the order via the order_id index and marks it as CANCELLED.
+ * Looks up the order via the order_id index and marks it as CANCELLED. If it is
+ * not stored yet, upsertOrder() does that later: the email of an order can be
+ * read after the one that cancels it.
  *
  * @param {string} order_id - Merchant order number (e.g., Amazon order number)
  * @returns {Promise<Order|null>} The cancelled order, or null if not found
@@ -478,7 +487,12 @@ async function cancelOrderByOrderId(order_id) {
 
   const order = await findOrderByOrderId(order_id);
   if (!order) {
-    console.log(STORE_LOG_PREFIX, 'Cancel: no order found for order_id:', order_id);
+    console.log(STORE_LOG_PREFIX, 'Cancel: no order yet for order_id:', order_id);
+    await withStorageLock(async () => {
+      const key = STORAGE_KEYS.CANCELLED_ORDER_IDS;
+      const cancelledIds = (await chrome.storage.local.get(key))[key] || [];
+      await chrome.storage.local.set({ [key]: [...new Set([...cancelledIds, order_id])] });
+    });
     return null;
   }
 
@@ -695,7 +709,8 @@ async function isEmailProcessed(email_id) {
 }
 
 /**
- * Mark an email as processed.
+ * Mark an email as processed. It no longer needs an answer, so this also takes
+ * it out of the retry queue.
  *
  * @param {string} email_id
  * @returns {Promise<void>}
@@ -703,13 +718,86 @@ async function isEmailProcessed(email_id) {
 async function markEmailProcessed(email_id) {
   return withStorageLock(async () => {
     const processed = await _getProcessedMap();
+    const queue = await getRetryQueue();
+    const changes = {};
     if (!(email_id in processed)) {
       processed[email_id] = 1;
-      await chrome.storage.local.set({
-        [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: processed,
-      });
+      changes[STORAGE_KEYS.PROCESSED_EMAIL_IDS] = processed;
+    }
+    if (email_id in queue) {
+      delete queue[email_id];
+      changes[STORAGE_KEYS.RETRY_QUEUE] = queue;
+    }
+    if (Object.keys(changes).length > 0) {
+      await chrome.storage.local.set(changes);
     }
   });
+}
+
+// ============================================================
+// RETRY QUEUE
+// ============================================================
+
+/**
+ * Emails a scan found but could not check yet.
+ *
+ * @returns {Promise<Object<string, RetryEntry>>} Map of email_id -> entry
+ */
+async function getRetryQueue() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.RETRY_QUEUE);
+  return result[STORAGE_KEYS.RETRY_QUEUE] || {};
+}
+
+/**
+ * Add emails to the retry queue, or replace their existing entries.
+ *
+ * @param {Object<string, RetryEntry>} entries
+ * @returns {Promise<void>}
+ */
+async function addToRetryQueue(entries) {
+  return withStorageLock(async () => {
+    const queue = await getRetryQueue();
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.RETRY_QUEUE]: { ...queue, ...entries },
+    });
+  });
+}
+
+/**
+ * Until when automatic scans should wait because the backend can't check any
+ * email right now.
+ *
+ * @returns {Promise<number>} Epoch ms, 0 if scans were never paused
+ */
+async function getScanPausedUntil() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS);
+  return result[STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS] || 0;
+}
+
+/**
+ * @param {number} epoch_ms
+ * @returns {Promise<void>}
+ */
+async function setScanPausedUntil(epoch_ms) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS]: epoch_ms });
+}
+
+/**
+ * Get the last reminder sent for each order that is due soon.
+ *
+ * @returns {Promise<Object<string, string>>} order_key -> reminder (see reminders.js)
+ */
+async function getSentReminders() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SENT_REMINDERS);
+  return result[STORAGE_KEYS.SENT_REMINDERS] || {};
+}
+
+/**
+ * @param {Object<string, string>} reminders - order_key -> reminder
+ * @returns {Promise<void>}
+ */
+async function setSentReminders(reminders) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SENT_REMINDERS]: reminders });
 }
 
 // ============================================================
@@ -900,8 +988,9 @@ async function clearAllStorage() {
  * Called on extension update so cards persist across reloads while allowing
  * updated pipeline code to re-process emails.
  *
- * Clears: processed email IDs, scan timestamps, template cache
- * Preserves: orders, indices, merchant rules
+ * Clears: processed email IDs, scan timestamps, scan pause, template cache
+ * Preserves: orders, indices, merchant rules, retry queue (the next scan may
+ *   use a window too small to find those emails again)
  *
  * @returns {Promise<void>}
  */
@@ -910,6 +999,7 @@ async function resetScanState() {
     [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: {},
     [STORAGE_KEYS.LAST_SCAN_EPOCH_MS]: 0,
     [STORAGE_KEYS.LAST_SCAN_INTERNAL_DATE_MS]: 0,
+    [STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS]: 0,
     [STORAGE_KEYS.TEMPLATE_CACHE]: {},
   });
   console.log(STORE_LOG_PREFIX, 'Reset scan state (preserved orders and merchant rules)');
@@ -1156,6 +1246,10 @@ async function deduplicateStoredOrders(merchantKeys) {
           continue;
         }
 
+        // The same item ordered again after a cancellation is a new order.
+        if (a.order_status !== b.order_status
+          && [a, b].some(order => order.order_status === ORDER_STATUS.CANCELLED)) continue;
+
         // Tracking-number conflict guard: distinct tracking numbers (with no
         // shared order_id to vouch for them) = different orders → never merge
         // on item-text similarity alone.
@@ -1218,6 +1312,10 @@ async function deduplicateStoredOrders(merchantKeys) {
 
         // Same order_id = safe to merge (skip fuzzy check)
         if (!(loserId && winnerId && loserId === winnerId)) {
+          // A cancelled order and a new one (same as the pairwise stage).
+          if (loser.order.order_status !== winner.order.order_status
+            && [loser, winner].some(({ order }) => order.order_status === ORDER_STATUS.CANCELLED)) continue;
+
           // Tracking-number conflict guard (same as the pairwise stage): with
           // no shared order_id, distinct tracking numbers mean distinct orders.
           const loserTrk = (loser.order.tracking_number || '').trim().toUpperCase();

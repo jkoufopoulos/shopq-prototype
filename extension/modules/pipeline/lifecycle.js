@@ -17,9 +17,8 @@
  * 2. ship_date (fallback)
  * 3. purchase_date (last resort)
  *
- * Alert Safety:
+ * Safety:
  * - Only show in Return Watch if deadline_confidence !== 'unknown'
- * - Only alert if 'exact' OR ('estimated' + delivery_date exists)
  * - NEVER alert for hint-only links
  */
 
@@ -54,21 +53,8 @@ function addDays(dateStr, days) {
   return date.toISOString().split('T')[0];
 }
 
-/**
- * Calculate days between two dates.
- *
- * @param {string} startDate - ISO date string
- * @param {string} endDate - ISO date string
- * @returns {number} Days between (negative if endDate is before startDate)
- */
-function daysBetween(startDate, endDate) {
-  const start = new Date(startDate.split('T')[0] + 'T00:00:00Z');
-  const end = new Date(endDate.split('T')[0] + 'T00:00:00Z');
-  const diffMs = end.getTime() - start.getTime();
-  return Math.floor(diffMs / (1000 * 60 * 60 * 24));
-}
-
-// getToday() is provided by utils.js (shared module, loaded earlier via importScripts)
+// getToday(), daysBetween() and getDaysUntil() are provided by utils.js (shared
+// module, loaded earlier via importScripts)
 
 // ============================================================
 // DEADLINE COMPUTATION
@@ -232,47 +218,13 @@ function shouldShowInReturnWatch(order) {
 }
 
 /**
- * Determine if an order should trigger an alert.
- *
- * Alert Safety Rules:
- * - Exact deadline: always OK to alert
- * - Estimated deadline: only if delivery_date exists (more reliable)
- * - Unknown deadline: NEVER alert
- *
- * @param {Order} order
- * @returns {boolean}
- */
-function shouldAlert(order) {
-  if (!shouldShowInReturnWatch(order)) {
-    return false;
-  }
-
-  // Exact deadline: always safe to alert
-  if (order.deadline_confidence === DEADLINE_CONFIDENCE.EXACT) {
-    return true;
-  }
-
-  // Estimated: only if we have delivery date (clock started)
-  if (order.deadline_confidence === DEADLINE_CONFIDENCE.ESTIMATED) {
-    return !!order.delivery_date;
-  }
-
-  return false;
-}
-
-/**
  * Calculate days remaining until return deadline.
  *
  * @param {Order} order
  * @returns {number|null} Days remaining (negative if expired), null if no deadline
  */
 function getDaysRemaining(order) {
-  if (!order.return_by_date) {
-    return null;
-  }
-
-  const today = getToday();
-  return daysBetween(today, order.return_by_date);
+  return getDaysUntil(order.return_by_date);
 }
 
 /**

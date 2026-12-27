@@ -144,6 +144,9 @@ function resolveMatchingOrder(newOrder, orders, orderIdIndex, trackingIndex, mer
     }
   }
 
+  // The same item ordered again after a cancellation is a new order.
+  if (newOrder.order_status === 'cancelled') return null;
+
   // --- Match 2: Fuzzy match (merchant-scoped) ---
   const merchant = computeNormalizedMerchant(newOrder);
   if (!merchant) {
@@ -169,6 +172,9 @@ function resolveMatchingOrder(newOrder, orders, orderIdIndex, trackingIndex, mer
 
     const candidate = orders[candidateKey];
     if (!candidate) continue;
+
+    // As above, the other way round
+    if (candidate.order_status === 'cancelled') continue;
 
     // Order ID conflict guard: both have different order_ids -> REJECT
     const newId = (newOrder.order_id || '').trim().toUpperCase();

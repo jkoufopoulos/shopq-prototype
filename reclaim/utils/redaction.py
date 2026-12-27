@@ -3,7 +3,6 @@ Shared logging utilities for redacting sensitive information before telemetry.
 
 Provides:
 - redact(): Hash sensitive strings for correlation without exposure
-- redact_subject(): Partially redact email subjects for debugging
 - sanitize_for_prompt(): Remove potential prompt injection patterns
 """
 
@@ -37,34 +36,6 @@ def redact(value: str | None) -> str:
         return "hash:missing"
     digest = sha256(value.encode("utf-8")).hexdigest()[:12]
     return f"hash:{digest}"
-
-
-def redact_subject(subject: str | None, max_length: int = 30) -> str:
-    """
-    Partially redact email subject for logging while preserving debuggability.
-
-    Shows first N characters + hash suffix for correlation.
-
-    Args:
-        subject: Email subject line
-        max_length: Maximum visible characters (default 30)
-
-    Returns:
-        Redacted subject like "Your order has been..." (hash:abc123)
-
-    Example:
-        "Your Amazon order #123-456 has shipped" ->
-        "Your Amazon order #123-456 h..." (hash:7a8b9c)
-    """
-    if not subject:
-        return "(no subject)"
-
-    # Keep first N chars, add ellipsis if truncated
-    visible = subject[:max_length] + "..." if len(subject) > max_length else subject
-
-    # Add hash for correlation
-    digest = sha256(subject.encode("utf-8")).hexdigest()[:6]
-    return f"{visible} (h:{digest})"
 
 
 def redact_pii(text: str | None, max_length: int = 500) -> str:

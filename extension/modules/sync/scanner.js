@@ -39,109 +39,90 @@ const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const API_REQUEST_DELAY = CONFIG.API_REQUEST_DELAY_MS;
 const MAX_MESSAGES_PER_QUERY = CONFIG.MAX_MESSAGES_PER_QUERY;
 
+/** Gmail's own Purchases category. These emails go to the backend. */
+const PURCHASE_SEARCH_QUERY = 'category:purchases';
+
 /**
- * Search queries for finding purchase emails.
- * Uses Gmail's built-in Purchases category plus a targeted
- * cancellation/refund query for cross-email suppression.
+ * Cancellations, which Gmail often files outside Purchases. This
+ * matches any email with such a subject, a cancelled doctor's appointment
+ * included, so what only this search finds is read here and never uploaded.
  */
-const PURCHASE_SEARCH_QUERIES = [
-  // Gmail's ML-classified Purchases category (privacy-preserving)
-  'category:purchases',
-  // Cancellation/refund emails (often in Updates, not Purchases)
-  'subject:(cancelled OR cancellation OR "refund issued")',
-];
+const CANCELLATION_SEARCH_QUERY = 'subject:(cancelled OR canceled OR cancellation)';
 
 // ============================================================
 // CANCELLATION DETECTION
 // ============================================================
 
+/** Amazon order number: 3-7-7 digits. */
+const AMAZON_ORDER_NUMBER = '\\d{3}-\\d{7}-\\d{7}';
+
+// "your Amazon.com order (#112-…)", the number is optional
+const ORDER = '(?:your |the |this )?(?:amazon(?:\\.[a-z.]+)? )?order(?: number| no\\.?)?'
+  + `[ :#(]*(${AMAZON_ORDER_NUMBER})?\\)?`;
+
 /**
- * Cancellation signal keywords — moved here from classifier.js since the
- * classifier is no longer loaded at runtime (stateless migration).
+ * The sentences that count as "this whole order was cancelled", from start to
+ * end. Listing what counts is safer than listing what doesn't: a wording that
+ * nobody thought of ("Part of your order …", "Learn why your order …") then
+ * leaves the order alone.
  */
-const CANCELLATION_SUBJECT_KEYWORDS = [
-  'cancelled',
-  'cancellation',
-  'advance refund issued',
-  'refund issued',
-];
+const ORDER_CANCELLED_RE = new RegExp(
+  '^(?:(?:unfortunately|(?:we\'re |we are )?sorry|as (?:you )?requested),? (?:but )?'
+    + '|(?:we\'re|we are) (?:writing|sorry) to (?:let you know|inform you|tell you) (?:that )?)?'
+  + `(?:${ORDER}(?: has(?: now)? been| was| is now)?(?: successfully)? cancelled`
+    + `|(?:we|you)(?:'ve| have)?(?: just| now)?(?: successfully)? cancelled ${ORDER}`
+    + `|cancelled[: -]+(?:${ORDER}|#?(${AMAZON_ORDER_NUMBER})))`
+  + '(?:,? (?:and|as|at|because|by|due|on|per|since)\\b(.*))?[.!]*$'
+);
 
-const CANCELLATION_BODY_KEYWORDS = [
-  'your order was cancelled',
-  'has been cancelled',
-  'item cancelled successfully',
-  'being returned to us by the carrier',
-  'we\'ve issued your refund',
-  'we have issued your refund',
-];
+/** After "was cancelled and …" or "… because …": maybe not all of it, or not for good. */
+const LIMITED_RE = /\b(?:items?|products?|part|partial(?:ly)?|except|only|rest|remaining|new|replac\w*|mistake|error|still|not be cancelled)\b/;
+
+/** Something in the order is still coming, or the order is back. */
+const STILL_COMING_RE = /\b(?:shipped|ships|arrives?|arriving|will be delivered|on (?:its|their|the) way|reinstated|reactivated|restored|warehouse)\b/;
+
+/** The email is about more than the cancelled order. */
+const OTHER_ORDER_RE = /\b(?:new|another|other|original|previous|earlier|old|first|second|separate) (?:amazon\S* )?order\b|\breplacement|\breorder|\bre-order/;
+const PARTIAL_RE = /\b(?:partial(?:ly)?|remaining|rest of|the other items?)\b/;
+
+/** An order number behind a plain label: "Order #112-…", not "moved to order 112-…". */
+const LABELLED_NUMBER_RE = new RegExp(
+  `(?:^|[.!?] )(?:your )?order(?: number| no\\.?| id)?[ :#(]*${AMAZON_ORDER_NUMBER}`
+);
 
 /**
- * Amazon order number pattern: 3-7-7 digits.
- */
-const AMAZON_ORDER_RE = /\b\d{3}-\d{7}-\d{7}\b/g;
-
-/**
- * Detect cancelled order numbers from collected email metadata.
+ * Amazon order numbers that an email says were cancelled. A cancelled order
+ * that stays in the list is a nuisance, a real one that disappears is a missed
+ * return, so an email that is not clear cancels nothing.
  *
- * Scans subjects and snippets for cancellation/refund signals,
- * then extracts Amazon order numbers from matching emails.
- * This is free (no API calls) and deterministic.
- *
- * @param {Array<{id: string, subject: string, snippet: string}>} emailMetas
- * @returns {Set<string>} Set of cancelled order number strings
+ * @param {string} subject
+ * @param {string} body
+ * @returns {string[]}
  */
-function detectCancelledOrders(emailMetas) {
-  const cancelled = new Set();
+function findCancelledOrders(subject, body) {
+  const [title, text] = [subject, body].map(part => (part || '').toLowerCase()
+    .replaceAll('canceled', 'cancelled')
+    .replace(/’|&#39;|&rsquo;/g, "'").replaceAll('&nbsp;', ' ')
+    .replace(/\n\s*\n/g, '. ') // a new paragraph is a new sentence
+    .replace(/\s+/g, ' ')
+    .replace(/\b(?:hello|hi|dear)\b[^.!?,]{0,40},/g, '. ').trim());
+  // Order confirmations and shipping emails explain cancellations too.
+  const email = `${title}. ${text}`;
+  if (!title.includes('cancel') || PARTIAL_RE.test(email)) return [];
 
-  for (const meta of emailMetas) {
-    const subject = (meta.subject || '').toLowerCase();
-    const snippet = (meta.snippet || '').toLowerCase();
-    const combined = `${subject} ${snippet}`;
+  const sentences = [title, ...text.split(/(?<=[.!?]) +/)].map(sentence => sentence.trim());
+  if (sentences.some(s => STILL_COMING_RE.test(s) && !/\brefund/.test(s))) return [];
 
-    // Check subject for cancellation signals
-    let isCancellation = CANCELLATION_SUBJECT_KEYWORDS.some(kw => subject.includes(kw));
+  const statements = sentences.map(sentence => sentence.match(ORDER_CANCELLED_RE))
+    .filter(match => match && !LIMITED_RE.test(match[5] || ''));
+  if (statements.length === 0) return [];
 
-    // Check snippet for body-level cancellation signals
-    if (!isCancellation) {
-      isCancellation = CANCELLATION_BODY_KEYWORDS.some(kw => combined.includes(kw));
-    }
-
-    if (!isCancellation) continue;
-
-    // Extract order numbers from original (non-lowered) text
-    const rawText = `${meta.subject || ''} ${meta.snippet || ''}`;
-    const matches = rawText.match(AMAZON_ORDER_RE);
-
-    if (matches) {
-      for (const orderNum of matches) {
-        cancelled.add(orderNum);
-      }
-      console.log(SCANNER_LOG_PREFIX, 'CANCELLATION_DETECTED', meta.id, 'orders:', matches);
-    }
-  }
-
-  return cancelled;
-}
-
-/**
- * Suppress orders in IndexedDB that match cancelled order numbers.
- *
- * @param {Set<string>} cancelledOrderNumbers - Order numbers to cancel
- * @returns {Promise<number>} Number of orders suppressed
- */
-async function suppressCancelledOrders(cancelledOrderNumbers) {
-  let suppressed = 0;
-
-  for (const orderNum of cancelledOrderNumbers) {
-    const result = await cancelOrderByOrderId(orderNum);
-    if (result) {
-      suppressed++;
-      console.log(SCANNER_LOG_PREFIX, 'SUPPRESSED_ORDER', orderNum,
-        'merchant:', result.merchant_display_name);
-    }
-  }
-
-  return suppressed;
+  const named = statements.flatMap(match => match.slice(1, 5)).filter(Boolean);
+  if (named.length > 0) return [...new Set(named)];
+  // "Your order has been cancelled" is clear if the email is about one order.
+  const mentioned = new Set(email.match(new RegExp(`\\b${AMAZON_ORDER_NUMBER}\\b`, 'g')));
+  const isClear = mentioned.size === 1 && LABELLED_NUMBER_RE.test(email) && !OTHER_ORDER_RE.test(email);
+  return isClear ? [...mentioned] : [];
 }
 
 // ============================================================
@@ -257,6 +238,10 @@ async function gmailRequest(endpoint, token, options = {}) {
  * Search for messages matching a query.
  * Paginates through all results up to maxResults.
  *
+ * Throws if a page can't be loaded. Returning what was found so far would look
+ * like the complete result, and the scan would then move the date cursor past
+ * every message it never saw.
+ *
  * @param {string} token - OAuth token
  * @param {string} query - Gmail search query
  * @param {number} [maxResults=500] - Maximum total results across all pages
@@ -266,29 +251,27 @@ async function searchMessages(token, query, maxResults = 500) {
   const allMessages = [];
   let pageToken = null;
 
-  try {
-    do {
-      const pageSize = Math.min(MAX_MESSAGES_PER_QUERY, maxResults - allMessages.length);
-      let endpoint = `/messages?q=${encodeURIComponent(query)}&maxResults=${pageSize}`;
-      if (pageToken) {
-        endpoint += `&pageToken=${pageToken}`;
-      }
+  do {
+    const pageSize = Math.min(MAX_MESSAGES_PER_QUERY, maxResults - allMessages.length);
+    let endpoint = `/messages?q=${encodeURIComponent(query)}&maxResults=${pageSize}`;
+    if (pageToken) {
+      endpoint += `&pageToken=${pageToken}`;
+    }
 
-      const data = await gmailRequest(endpoint, token);
-      const messages = data.messages || [];
-      allMessages.push(...messages);
-      pageToken = data.nextPageToken || null;
+    const data = await gmailRequest(endpoint, token);
+    const messages = data.messages || [];
+    allMessages.push(...messages);
+    pageToken = data.nextPageToken || null;
 
-      if (pageToken) {
-        await new Promise(resolve => setTimeout(resolve, API_REQUEST_DELAY));
-      }
-    } while (pageToken && allMessages.length < maxResults);
+    if (pageToken) {
+      await new Promise(resolve => setTimeout(resolve, API_REQUEST_DELAY));
+    }
+  } while (pageToken && allMessages.length < maxResults);
 
-    return allMessages;
-  } catch (error) {
-    console.warn(SCANNER_LOG_PREFIX, 'Search failed:', query, error.message);
-    return allMessages; // Return whatever we collected before the error
+  if (pageToken) {
+    console.warn(SCANNER_LOG_PREFIX, 'SEARCH_TRUNCATED', query, `only the newest ${maxResults} are scanned`);
   }
+  return allMessages;
 }
 
 /**
@@ -598,13 +581,53 @@ function buildDateQuery(window_days, lastScanInternalDateMs) {
 }
 
 /**
+ * Will Gmail never return this message, however often we ask? True when it was
+ * deleted or its ID is invalid. Anything else (no connection, rate limit,
+ * expired sign-in) says nothing about the message itself.
+ *
+ * @param {Error} error - Thrown by gmailRequest()
+ * @returns {boolean}
+ */
+function isMessageGone(error) {
+  return error.status === 404 || error.status === 400;
+}
+
+/**
+ * Remember emails that could not be checked, so a later scan tries them again
+ * even after the date cursor has moved past them. Waits twice as long after
+ * each failure, and gives up after CONFIG.RETRY_MAX_ATTEMPTS.
+ *
+ * @param {string[]} emailIds
+ * @param {Object<string, RetryEntry>} queue - Retry queue as this scan loaded it
+ * @param {Set<string>} [localOnlyIds] - Emails that must never be uploaded
+ * @returns {Promise<void>}
+ */
+async function queueForRetry(emailIds, queue, localOnlyIds = new Set()) {
+  const entries = {};
+  for (const id of emailIds) {
+    const attempts = (queue[id]?.attempts || 0) + 1;
+    if (attempts >= CONFIG.RETRY_MAX_ATTEMPTS) {
+      console.warn(SCANNER_LOG_PREFIX, 'RETRY_GIVE_UP', id, `after ${attempts} attempts`);
+      await markEmailProcessed(id);
+      continue;
+    }
+    const waitMs = CONFIG.RETRY_BASE_MS * 2 ** (attempts - 1);
+    entries[id] = { attempts, retry_at: Date.now() + waitMs };
+    if (localOnlyIds.has(id)) entries[id].local_only = true;
+  }
+  if (Object.keys(entries).length > 0) {
+    await addToRetryQueue(entries);
+  }
+}
+
+/**
  * Scan Gmail for purchase emails and process them as a batch.
  *
  * Flow:
- * 1. Collect — Loop through messages, apply local filter, fetch body for those that pass
+ * 1. Collect — Loop through messages, apply local filter, fetch body for those that pass,
+ *    cancel the orders that a cancellation email names
  * 2. Batch send — Send all collected emails to POST /api/returns/process-batch
  * 3. Store — Clear stale orders, upsert each returned card into local storage
- * 4. Post-scan — Local cancellation detection as safety net
  *
  * @param {Object} options
  * @param {number} [options.window_days=14] - How many days back to scan
@@ -660,8 +683,10 @@ async function scanPurchases(options = {}) {
 
   // Collect all message IDs to process
   const allMessageIds = new Set();
+  // Found by the cancellation search only: read here, never uploaded.
+  const localOnlyIds = new Set();
 
-  for (const baseQuery of PURCHASE_SEARCH_QUERIES) {
+  for (const baseQuery of [PURCHASE_SEARCH_QUERY, CANCELLATION_SEARCH_QUERY]) {
     const query = `${baseQuery} ${dateQuery}`;
     console.log(SCANNER_LOG_PREFIX, 'SEARCH', query);
 
@@ -669,11 +694,27 @@ async function scanPurchases(options = {}) {
     console.log(SCANNER_LOG_PREFIX, 'FOUND', messages.length, 'messages');
 
     for (const msg of messages) {
+      if (baseQuery === CANCELLATION_SEARCH_QUERY && !allMessageIds.has(msg.id)) {
+        localOnlyIds.add(msg.id);
+      }
       allMessageIds.add(msg.id);
     }
 
     // Rate limiting
     await new Promise(resolve => setTimeout(resolve, API_REQUEST_DELAY));
+  }
+
+  // Emails earlier scans could not check. Those that are due join this scan;
+  // the others are left alone, even if the search just returned them again.
+  const retryQueue = await getRetryQueue();
+  for (const [id, entry] of Object.entries(retryQueue)) {
+    if (entry.retry_at <= startTime) {
+      allMessageIds.add(id);
+      if (entry.local_only) localOnlyIds.add(id);
+    } else {
+      allMessageIds.delete(id);
+      localOnlyIds.delete(id);
+    }
   }
 
   console.log(SCANNER_LOG_PREFIX, 'TOTAL_UNIQUE', allMessageIds.size, 'messages');
@@ -687,6 +728,8 @@ async function scanPurchases(options = {}) {
     large: allMessageIds.size > CONFIG.MAX_MESSAGES_PER_SCAN_CYCLE,
   });
 
+  let isPauseSet = Date.now() < await getScanPausedUntil();
+
   const stats = {
     total: allMessageIds.size,
     processed: 0,
@@ -694,21 +737,25 @@ async function scanPurchases(options = {}) {
     blocked: 0,
     orders_created: 0,
     orders_cancelled: 0,
+    // Emails this scan could not check.
     errors: 0,
-    // Emails the backend classifier dropped due to an LLM/system error rather
-    // than a genuine "not returnable" decision. Non-zero means some emails
-    // couldn't actually be checked (e.g. a Gemini outage) — surfaced to the UI
-    // so a degraded scan isn't shown as a confident "no purchases".
-    classifier_errors: 0,
+    // Emails in the retry queue, from this scan or an earlier one — surfaced to
+    // the UI so an incomplete check isn't shown as a confident "no purchases".
+    awaiting_retry: 0,
+    // True when this scan did not get through all candidates.
     capped: false,
+    // Set when the scan stopped early because the backend can't check any
+    // email right now, and whether that is because of the daily AI limit.
+    paused_until: null,
+    daily_limit_reached: false,
   };
 
   // ---- Phase 1: Collect emails that pass local filter ----
   const emailsForBackend = [];
-  const emailMetas = [];
   let liveChecked = 0;
 
-  for (const messageId of allMessageIds) {
+  // Cancellations first, so that no reminder goes out for a cancelled order.
+  for (const messageId of new Set([...localOnlyIds, ...allMessageIds])) {
     // Cap the expensive half of this loop (full body fetch + backend
     // hand-off) per invocation, so a large backlog survives across
     // multiple scan cycles. The cheap metadata+filter pass above this
@@ -743,11 +790,8 @@ async function scanPurchases(options = {}) {
         ? new Date(parseInt(message.internalDate)).toISOString()
         : null;
 
-      // Collect for local cancellation detection (safety net)
-      emailMetas.push({ id: messageId, subject, snippet });
-
-      // Check incremental: skip if older than last scan
-      if (incremental && lastScan.internal_date_ms) {
+      // Check incremental: skip if older than last scan, unless we came back for it
+      if (incremental && lastScan.internal_date_ms && !(messageId in retryQueue)) {
         const msgDate = parseInt(message.internalDate || '0');
         if (msgDate < lastScan.internal_date_ms) {
           stats.skipped++;
@@ -765,34 +809,30 @@ async function scanPurchases(options = {}) {
       const filterResult = filterEmail(from_address, subject, snippet);
       if (filterResult.blocked) {
         console.log(SCANNER_LOG_PREFIX, 'FILTER_BLOCKED', messageId, filterResult.reason);
-        await markEmailProcessed(messageId);
         stats.blocked++;
+        // Not uploaded, but a cancellation is still read below.
+        if (!/cancel/i.test(subject)) {
+          await markEmailProcessed(messageId);
+          stats.processed++;
+          continue;
+        }
+      }
+
+      // Fetch full email body
+      const fullMessage = await getFullMessage(await getValidToken(), messageId);
+      const body = extractBodyFromPayload(fullMessage.payload);
+      for (const orderId of findCancelledOrders(subject, body)) {
+        await cancelOrderByOrderId(orderId);
+        stats.orders_cancelled++;
+      }
+      if (localOnlyIds.has(messageId) || filterResult.blocked) {
+        await markEmailProcessed(messageId);
         stats.processed++;
         continue;
       }
 
-      // Fetch full email body
-      let body = '';
-      let body_html = null;
-      try {
-        const fullMessage = await getFullMessage(await getValidToken(), messageId);
-        body = extractBodyFromPayload(fullMessage.payload);
-        // Also extract HTML body for better extraction
-        body_html = extractHtmlBodyFromPayload(fullMessage.payload);
-      } catch (error) {
-        console.warn(SCANNER_LOG_PREFIX, 'Failed to fetch body:', messageId, error.message);
-        if (error.retryable) {
-          // Transient (rate limit, backend error) — leave unmarked so the
-          // next scan retries it instead of losing it permanently.
-          stats.errors++;
-        } else {
-          // Terminal (bad request, not found, malformed) — nothing to gain
-          // from retrying.
-          await markEmailProcessed(messageId);
-          stats.processed++;
-        }
-        continue;
-      }
+      // Also extract HTML body for better extraction
+      const body_html = extractHtmlBodyFromPayload(fullMessage.payload);
 
       if (!body) {
         console.log(SCANNER_LOG_PREFIX, 'SKIP_EMPTY_BODY', messageId);
@@ -815,8 +855,14 @@ async function scanPurchases(options = {}) {
       await new Promise(resolve => setTimeout(resolve, API_REQUEST_DELAY));
 
     } catch (error) {
-      console.error(SCANNER_LOG_PREFIX, 'ERROR', messageId, error.message);
-      stats.errors++;
+      console.warn(SCANNER_LOG_PREFIX, 'FETCH_FAILED', messageId, error.message);
+      if (isMessageGone(error)) {
+        await markEmailProcessed(messageId);
+        stats.processed++;
+      } else {
+        await queueForRetry([messageId], retryQueue, localOnlyIds);
+        stats.errors++;
+      }
     }
   }
 
@@ -849,83 +895,122 @@ async function scanPurchases(options = {}) {
     console.log(SCANNER_LOG_PREFIX, 'BATCH_SEND', emailsForBackend.length,
       'emails in', chunks.length, 'chunks of', BATCH_CHUNK_SIZE);
 
+    let failedChunksInARow = 0;
+
     for (let ci = 0; ci < chunks.length; ci++) {
       const chunk = chunks[ci];
+      const chunkIds = chunk.map(email => email.email_id);
+      // Until the backend answers, every email in the chunk counts as failed.
+      let failedIds = chunkIds;
+      let overLimitIds = [];
+      let limitResetsInS = null;
+
       try {
         console.log(SCANNER_LOG_PREFIX, 'BATCH_CHUNK',
           `${ci + 1}/${chunks.length}`, chunk.length, 'emails');
 
         const batchResponse = await processEmailBatch(chunk);
+        if (!batchResponse.success) {
+          throw new Error('success=false');
+        }
 
-        if (batchResponse.success) {
-          const chunkCards = batchResponse.cards || [];
-          batchCards.push(...chunkCards);
-          stats.orders_created += batchResponse.stats?.cards_created || 0;
-          stats.classifier_errors += batchResponse.stats?.classifier_errors || 0;
+        const chunkCards = batchResponse.cards || [];
+        batchCards.push(...chunkCards);
+        stats.orders_created += batchResponse.stats?.cards_created || 0;
 
-          // Store results immediately so cards appear progressively
-          // upsertOrder() preserves user-initiated statuses (returned/dismissed)
-          for (const card of chunkCards) {
+        failedIds = [...(batchResponse.failed_ids || [])];
+
+        // Store results immediately so cards appear progressively
+        // upsertOrder() preserves user-initiated statuses (returned/dismissed)
+        for (const card of chunkCards) {
+          try {
             const order = convertReturnCardToOrder(card, user_id);
             await upsertOrder(order);
             if (order.normalized_merchant) {
               affectedMerchants.add(order.normalized_merchant);
             }
+          } catch (error) {
+            // Try this order's emails again, not the whole batch.
+            console.error(SCANNER_LOG_PREFIX, 'SAVE_FAILED', card.id, error.message);
+            failedIds.push(...(card.source_email_ids || []));
           }
-
-          // Only mark emails as processed on success (retry on failure)
-          for (const email of chunk) {
-            await markEmailProcessed(email.email_id);
-          }
-          stats.processed += chunk.length;
-
-          console.log(SCANNER_LOG_PREFIX, 'BATCH_CHUNK_RESULT',
-            `${ci + 1}/${chunks.length}`,
-            'cards:', chunkCards.length,
-            'total:', batchCards.length);
-
-          broadcastScanProgress({
-            phase: 'processing',
-            checked: liveChecked,
-            processed: stats.processed,
-            found: batchCards.length,
-          });
-
-          // Progressive checkpoint: advance internal_date_ms cursor so a
-          // restart skips emails we've already fully processed. Since emails
-          // are sorted by date, remaining chunks contain only newer emails.
-          // Skipped entirely when this cycle was capped (scanner.js cap logic
-          // above) — advancing the cursor here would incorrectly exclude the
-          // older, not-yet-collected remainder of the backlog from future
-          // scans, the same bug the completion-time checkpoint below guards
-          // against.
-          if (!stats.capped && ci < chunks.length - 1) {
-            // Find the lowest date in the next unprocessed chunk
-            const nextChunk = chunks[ci + 1];
-            let minPending = Infinity;
-            for (const email of nextChunk) {
-              if (email._internal_date_ms > 0 && email._internal_date_ms < minPending) {
-                minPending = email._internal_date_ms;
-              }
-            }
-            if (minPending < Infinity) {
-              await updateLastScanState(Date.now(), minPending - 1, window_days);
-              console.log(SCANNER_LOG_PREFIX, 'CHECKPOINT',
-                `chunk ${ci + 1}/${chunks.length}`,
-                'cursor:', new Date(minPending - 1).toISOString());
-            }
-          }
-        } else {
-          console.error(SCANNER_LOG_PREFIX, 'BATCH_CHUNK_FAILED',
-            `${ci + 1}/${chunks.length}`, 'success=false — emails will retry next scan');
-          stats.errors += chunk.length;
         }
 
+        overLimitIds = batchResponse.over_limit_ids || [];
+        limitResetsInS = batchResponse.stats?.daily_limit_resets_in_s;
+
+        console.log(SCANNER_LOG_PREFIX, 'BATCH_CHUNK_RESULT',
+          `${ci + 1}/${chunks.length}`,
+          'cards:', chunkCards.length,
+          'total:', batchCards.length,
+          'failed:', failedIds.length,
+          'over limit:', overLimitIds.length);
       } catch (error) {
         console.error(SCANNER_LOG_PREFIX, 'BATCH_CHUNK_ERROR',
           `${ci + 1}/${chunks.length}`, error.message);
-        // Don't mark as processed so they can be retried on next scan
-        stats.errors += chunk.length;
+      }
+
+      // Only emails that got an answer are done.
+      const unanswered = new Set([...failedIds, ...overLimitIds]);
+      const answeredIds = chunkIds.filter(id => !unanswered.has(id));
+      for (const id of answeredIds) {
+        await markEmailProcessed(id);
+      }
+      await queueForRetry(failedIds, retryQueue);
+      stats.processed += answeredIds.length;
+      stats.errors += failedIds.length;
+
+      broadcastScanProgress({
+        phase: 'processing',
+        checked: liveChecked,
+        processed: stats.processed,
+        found: batchCards.length,
+      });
+
+      // Stop when the backend can't check any email right now. Sending the
+      // rest would only use up the daily limit on failures. Counting the scan
+      // as capped keeps the date cursor in place, so the next one finds the
+      // emails that were not sent.
+      failedChunksInARow = answeredIds.length === 0 ? failedChunksInARow + 1 : 0;
+      stats.daily_limit_reached = overLimitIds.length > 0;
+      if (stats.daily_limit_reached || failedChunksInARow >= CONFIG.MAX_FAILED_CHUNKS_IN_A_ROW) {
+        const waitMs = limitResetsInS ? limitResetsInS * 1000 : CONFIG.RETRY_BASE_MS;
+        stats.paused_until = Date.now() + waitMs;
+        stats.capped = true;
+        await setScanPausedUntil(stats.paused_until);
+        console.warn(SCANNER_LOG_PREFIX, 'SCAN_PAUSED',
+          stats.daily_limit_reached ? 'daily AI limit reached' : 'backend not answering',
+          'until', new Date(stats.paused_until).toISOString());
+        break;
+      }
+
+      // A manual scan got through during a pause, so automatic ones can too.
+      if (isPauseSet && answeredIds.length > 0) {
+        await setScanPausedUntil(0);
+        isPauseSet = false;
+      }
+
+      // Progressive checkpoint: advance internal_date_ms cursor so a
+      // restart skips emails we've already fully processed. Since emails
+      // are sorted by date, remaining chunks contain only newer emails.
+      // Skipped entirely when this cycle was capped (scanner.js cap logic
+      // above) — advancing the cursor here would incorrectly exclude the
+      // older, not-yet-collected remainder of the backlog from future
+      // scans, the same bug the completion-time checkpoint below guards
+      // against.
+      if (!stats.capped && ci < chunks.length - 1) {
+        // Lowest date in the next chunk. Emails from the retry queue are safe
+        // there and can be weeks old, so they must not pull the cursor back.
+        const pendingDates = chunks[ci + 1]
+          .filter(email => email._internal_date_ms > 0 && !(email.email_id in retryQueue))
+          .map(email => email._internal_date_ms);
+        if (pendingDates.length > 0) {
+          const cursor = Math.min(...pendingDates) - 1;
+          await updateLastScanState(Date.now(), cursor, window_days);
+          console.log(SCANNER_LOG_PREFIX, 'CHECKPOINT',
+            `chunk ${ci + 1}/${chunks.length}`,
+            'cursor:', new Date(cursor).toISOString());
+        }
       }
     }
 
@@ -945,13 +1030,7 @@ async function scanPurchases(options = {}) {
     }
   }
 
-  // ---- Phase 5: Post-scan local cancellation detection (safety net) ----
-  const cancelledOrders = detectCancelledOrders(emailMetas);
-  if (cancelledOrders.size > 0) {
-    console.log(SCANNER_LOG_PREFIX, 'CANCELLATION_SWEEP',
-      cancelledOrders.size, 'cancelled order numbers found');
-    stats.orders_cancelled = await suppressCancelledOrders(cancelledOrders);
-  }
+  stats.awaiting_retry = Object.keys(await getRetryQueue()).length;
 
   // Update scan state — but only when this cycle actually reached the end
   // of the candidate set. If it was capped, advancing the cursor to "now"
@@ -999,6 +1078,9 @@ async function scanPurchases(options = {}) {
  * @property {number} stats.blocked
  * @property {number} stats.orders_created
  * @property {number} stats.orders_cancelled
- * @property {number} stats.errors
- * @property {number} stats.classifier_errors - emails the backend couldn't classify due to an LLM/system error
+ * @property {number} stats.errors - emails this scan could not check
+ * @property {number} stats.awaiting_retry - emails from any scan that will be tried again
+ * @property {boolean} stats.capped - did not get through all candidates
+ * @property {number|null} stats.paused_until - epoch ms, set when the backend can't check any email now
+ * @property {boolean} stats.daily_limit_reached - the pause is because of the daily AI limit
  */

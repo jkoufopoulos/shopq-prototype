@@ -7,7 +7,7 @@
 // Load the lifecycle module
 const lifecycle = loadModuleFunctions('modules/pipeline/lifecycle.js');
 
-// Load utils for shared helpers (getToday moved from lifecycle to utils)
+// Load utils for shared helpers (getToday, daysBetween)
 const utils = loadModuleFunctions('modules/shared/utils.js');
 
 // Mock constants for testing
@@ -56,10 +56,10 @@ describe('P8: Lifecycle - addDays', () => {
   });
 });
 
-describe('P8: Lifecycle - daysBetween', () => {
+describe('Utils - daysBetween', () => {
   it('calculates positive difference', () => {
     assertEqual(
-      lifecycle.daysBetween('2024-01-01', '2024-01-15'),
+      utils.daysBetween('2024-01-01', '2024-01-15'),
       14,
       'Calculates 14 days between'
     );
@@ -67,7 +67,7 @@ describe('P8: Lifecycle - daysBetween', () => {
 
   it('calculates negative difference', () => {
     assertEqual(
-      lifecycle.daysBetween('2024-01-15', '2024-01-01'),
+      utils.daysBetween('2024-01-15', '2024-01-01'),
       -14,
       'Returns negative for past date'
     );
@@ -75,7 +75,7 @@ describe('P8: Lifecycle - daysBetween', () => {
 
   it('returns zero for same date', () => {
     assertEqual(
-      lifecycle.daysBetween('2024-01-15', '2024-01-15'),
+      utils.daysBetween('2024-01-15', '2024-01-15'),
       0,
       'Returns 0 for same date'
     );
@@ -297,54 +297,6 @@ describe('P8: Lifecycle - shouldShowInReturnWatch', () => {
     };
 
     assert(lifecycle.shouldShowInReturnWatch(order) === false, 'Hidden when expired');
-  });
-});
-
-describe('P8: Lifecycle - shouldAlert', () => {
-  it('alerts for exact deadline', () => {
-    const today = utils.getToday();
-    const futureDate = lifecycle.addDays(today, 5);
-    const order = {
-      order_status: 'active',
-      deadline_confidence: 'exact',
-      return_by_date: futureDate,
-    };
-
-    assert(lifecycle.shouldAlert(order) === true, 'Alerts for exact deadline');
-  });
-
-  it('alerts for estimated deadline with delivery_date', () => {
-    const today = utils.getToday();
-    const futureDate = lifecycle.addDays(today, 5);
-    const order = {
-      order_status: 'active',
-      deadline_confidence: 'estimated',
-      return_by_date: futureDate,
-      delivery_date: '2024-01-15',
-    };
-
-    assert(lifecycle.shouldAlert(order) === true, 'Alerts for estimated with delivery');
-  });
-
-  it('does not alert for estimated without delivery_date', () => {
-    const today = utils.getToday();
-    const futureDate = lifecycle.addDays(today, 5);
-    const order = {
-      order_status: 'active',
-      deadline_confidence: 'estimated',
-      return_by_date: futureDate,
-    };
-
-    assert(lifecycle.shouldAlert(order) === false, 'No alert for estimated without delivery');
-  });
-
-  it('does not alert for unknown deadline', () => {
-    const order = {
-      order_status: 'active',
-      deadline_confidence: 'unknown',
-    };
-
-    assert(lifecycle.shouldAlert(order) === false, 'No alert for unknown');
   });
 });
 

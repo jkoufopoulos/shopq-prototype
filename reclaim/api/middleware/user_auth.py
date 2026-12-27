@@ -14,6 +14,7 @@ from cachetools import TTLCache
 from fastapi import HTTPException, Request, status
 
 from reclaim.observability.logging import get_logger
+from reclaim.utils.redaction import redact
 
 logger = get_logger(__name__)
 
@@ -160,7 +161,7 @@ async def verify_google_token(token: str) -> AuthenticatedUser:
         # Cache the result (TTLCache handles size limit and expiry automatically)
         _token_cache[token] = user
 
-        logger.info("Authenticated user: %s (cache size: %d)", user, len(_token_cache))
+        logger.info("Authenticated user %s (cache size: %d)", redact(user.id), len(_token_cache))
         return user
 
 

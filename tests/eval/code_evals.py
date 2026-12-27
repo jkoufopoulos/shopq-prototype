@@ -28,7 +28,6 @@ _VALID_STAGES = {
     "filter",
     "classifier",
     "extractor",
-    "cancellation_check",
     "complete",
     "error",
 }

@@ -54,6 +54,17 @@ describe('Crypto - no double-encryption (decrypt-failure amplifier)', () => {
     assertEqual(back.order_id, 'ABC-123', 'single decrypt recovers the original order_id');
   });
 
+  it('gives digits-only text back as the same text, not as a number', async () => {
+    const crypto = loadModuleFunctions('modules/storage/crypto.js', {
+      chrome: makeStatefulChromeStorage(),
+    });
+    const order = { order_id: '3412345678', tracking_number: '9400111899223197428490', amount: 25 };
+
+    const back = await crypto.decryptOrder(await crypto.encryptOrder(order));
+
+    assertEqual(back, order, 'Order number, tracking number and amount are unchanged');
+  });
+
   it('round-trips a normal encrypt → decrypt (regression guard for the fix)', async () => {
     const chromeMock = makeStatefulChromeStorage();
     const crypto = loadModuleFunctions('modules/storage/crypto.js', { chrome: chromeMock });

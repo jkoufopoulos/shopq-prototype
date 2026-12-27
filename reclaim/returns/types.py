@@ -88,9 +88,19 @@ class ExtractionStage(StrEnum):
     FILTER = "filter"
     CLASSIFIER = "classifier"
     EXTRACTOR = "extractor"
-    CANCELLATION_CHECK = "cancellation_check"
     COMPLETE = "complete"
     ERROR = "error"
+
+
+class RetryReason(StrEnum):
+    """Why an email still has to be checked.
+
+    A rejection is an answer ("not a returnable purchase"). This is the absence
+    of one, so the client must send the email again rather than mark it done.
+    """
+
+    DAILY_LIMIT = "daily_limit"  # AI budget used up; available again at 00:00 UTC
+    ERROR = "error"  # The AI call or the pipeline itself failed
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +113,8 @@ class ExtractionResult:
     """Result of the full extraction pipeline."""
 
     success: bool
+    email_id: str = ""
+    retry_reason: RetryReason | None = None  # None means the answer is final
     card: ReturnCard | None = None
     filter_result: FilterResult | None = None
     returnability_result: ReturnabilityResult | None = None
@@ -127,6 +139,7 @@ class ExtractionResult:
             filter_result=filter_result,
             rejection_reason=f"budget:{reason}",
             stage_reached=ExtractionStage.FILTER,
+            retry_reason=RetryReason.DAILY_LIMIT,
         )
 
     @classmethod
@@ -141,20 +154,7 @@ class ExtractionResult:
             returnability_result=returnability,
             rejection_reason=f"classifier:{returnability.reason}",
             stage_reached=ExtractionStage.CLASSIFIER,
-        )
-
-    @classmethod
-    def rejected_at_cancellation_check(
-        cls, original_result: ExtractionResult, order_number: str
-    ) -> ExtractionResult:
-        """Rejection when a separate cancellation/refund email was found for the order."""
-        return cls(
-            success=False,
-            filter_result=original_result.filter_result,
-            returnability_result=original_result.returnability_result,
-            extracted_fields=original_result.extracted_fields,
-            rejection_reason=f"cancelled_order:{order_number}",
-            stage_reached=ExtractionStage.CANCELLATION_CHECK,
+            retry_reason=RetryReason.ERROR if returnability.failed else None,
         )
 
     @classmethod

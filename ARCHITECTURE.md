@@ -1,5 +1,9 @@
 # Reclaim — Architecture Document
 
+> **Out of date.** This describes an earlier design. The server no longer has a
+> database, a login of its own or Uber pickup: orders are saved only in the
+> browser. See [README.md](README.md) for how Reclaim works today.
+
 > **Last updated**: 2026-02-10
 > **Status**: Living document — every non-trivial claim cites source as `path/file.ext:lineN::symbol`
 
@@ -165,7 +169,7 @@ reclaim/                        # Python FastAPI backend
 ├── returns/                    # Core domain
 │   ├── models.py               # ReturnCard, ReturnStatus, ReturnConfidence
 │   ├── types.py                # FilterResult, ExtractionResult, ExtractionStage
-│   ├── extractor.py            # Pipeline orchestrator (3-stage + dedup + cancellation)
+│   ├── extractor.py            # Pipeline orchestrator (3-stage + dedup)
 │   ├── filters.py              # Stage 1: Domain blocklist/allowlist + heuristics
 │   ├── filter_data.py          # Blocklists, grocery patterns, survey keywords
 │   ├── returnability_classifier.py  # Stage 2: LLM returnability check
@@ -274,7 +278,6 @@ POST /api/returns/process-batch ────────► Backend
                               │  Build ReturnCard + deadline
                               │    ↓
                               └────► Deduplicate (3-pass)          extractor.py:646
-                                     Suppress cancellations        extractor.py:465
                                            │
   ◄── {cards[], stats} ───────────────────│
   │

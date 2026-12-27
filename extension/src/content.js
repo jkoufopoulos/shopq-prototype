@@ -19,6 +19,7 @@ import {
   EXPIRING_SOON_DAYS,
   CRITICAL_DAYS,
 } from './config.js';
+import { getDaysUntil } from '../modules/shared/utils.js';
 
 // Prevent multiple initializations - use a global flag
 if (window.__RECLAIM_INITIALIZED__) {
@@ -552,15 +553,10 @@ class SidebarController {
       return;
     }
 
-    const now = new Date();
-    const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-    const expiringCount = orders.filter(order => {
-      const status = order.order_status || order.status;
-      const returnDate = order.return_by_date || order.return_deadline;
-      if (status !== 'active' || !returnDate) return false;
-      const deadline = new Date(returnDate);
-      return deadline >= now && deadline <= sevenDaysFromNow;
+    const expiringCount = orders.filter((order) => {
+      const daysLeft = getDaysUntil(order.return_by_date);
+      return order.order_status === 'active'
+        && daysLeft !== null && daysLeft >= 0 && daysLeft <= EXPIRING_SOON_DAYS;
     }).length;
 
     console.log('Reclaim: Expiring returns count:', expiringCount);
@@ -692,7 +688,13 @@ async function initializeVisualLayer() {
   console.log('Reclaim: Attempting InboxSDK.load with app ID:', SHOPQ_APP_ID);
 
   try {
-    const sdk = await InboxSDK.load(2, SHOPQ_APP_ID);
+    // InboxSDK reports to its maker, Streak. These switch off what can be
+    // switched off: errors in our own code, and clicks on what it adds to
+    // Gmail. docs/privacy.html describes what it still sends.
+    const sdk = await InboxSDK.load(2, SHOPQ_APP_ID, {
+      globalErrorLogging: false,
+      eventTracking: false,
+    });
     console.log('Reclaim: InboxSDK loaded successfully');
 
     // Account gating: only show sidebar for the authorized Gmail account

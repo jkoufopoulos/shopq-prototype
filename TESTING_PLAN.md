@@ -144,7 +144,7 @@ Service worker console should show this sequence:
 | `No auth token available` | OAuth consent not granted or token expired | Re-authorize in `chrome://extensions` |
 | Scan runs but 0 results | No purchase emails in 14-day window | Send a test order confirmation to the Gmail account |
 | Sidebar doesn't update | `SCAN_COMPLETE_NOTIFICATION` not reaching content script | Check content.js message listener in Gmail page DevTools |
-| Backend returns 500 | Gemini API key invalid or quota exceeded | Check `GOOGLE_API_KEY` env var on Cloud Run |
+| Emails keep being retried | Gemini can't be reached or its quota is used up | Check the Cloud Run logs for `LLM`, and the service account's Vertex AI access |
 
 ---
 

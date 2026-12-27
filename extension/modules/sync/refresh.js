@@ -126,6 +126,16 @@ async function triggerScan(window_days, trigger) {
     return null;
   }
 
+  // The backend can't check email right now (daily limit reached, or an
+  // outage). Automatic scans wait. A manual refresh goes through, because the
+  // user asked for it and gets told why nothing new shows up.
+  const pausedUntil = await getScanPausedUntil();
+  if (trigger !== 'manual' && Date.now() < pausedUntil) {
+    console.log(REFRESH_LOG_PREFIX, 'SCAN_SKIPPED', trigger,
+      'paused until', new Date(pausedUntil).toISOString());
+    return null;
+  }
+
   // Until the initial full-history backfill reaches the end of its window
   // uncapped, every trigger — regardless of its normal window — keeps
   // making backfill progress. Otherwise a capped backfill could get
@@ -258,14 +268,14 @@ async function onPeriodicAlarm() {
 /**
  * Handle manual refresh request from user.
  *
- * @returns {Promise<ScanResult>}
+ * @returns {Promise<ScanResult|{success: false, in_progress: true, error: string}>}
  */
 async function onManualRefresh() {
   console.log(REFRESH_LOG_PREFIX, 'ON_MANUAL_REFRESH');
 
   // Always honor manual refresh (don't check timing)
   if (refreshState.scanInProgress) {
-    throw new Error('Scan already in progress');
+    return { success: false, in_progress: true, error: 'Scan already in progress' };
   }
 
   return triggerScan(SCAN_WINDOWS.MANUAL, 'manual');
@@ -303,11 +313,17 @@ function stopPeriodicAlarm() {
 
 /**
  * Start the backfill-chaining alarm. Idempotent — a no-op if it already
- * exists, same as startPeriodicAlarm().
+ * exists, same as startPeriodicAlarm(). While scans are paused, the alarm is
+ * (re)set to first fire when the pause ends.
  */
 async function startBackfillAlarm() {
+  const pausedUntil = await getScanPausedUntil();
+  const isPaused = Date.now() < pausedUntil;
   const existing = await chrome.alarms.get(REFRESH_CONFIG.BACKFILL_ALARM_NAME);
-  if (existing) {
+  // Set during a pause that ended early, the alarm can still be hours away.
+  const isTooLate =
+    existing?.scheduledTime > Date.now() + REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS;
+  if (existing && !isPaused && !isTooLate) {
     console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_ALREADY_EXISTS',
       `interval=${existing.periodInMinutes}min`);
     return;
@@ -315,6 +331,7 @@ async function startBackfillAlarm() {
 
   chrome.alarms.create(REFRESH_CONFIG.BACKFILL_ALARM_NAME, {
     periodInMinutes: REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS / 60000,
+    ...(isPaused && { when: pausedUntil }),
   });
   console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_STARTED',
     `interval=${REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS / 60000}min`);

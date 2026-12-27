@@ -10,7 +10,6 @@ const VERSION = '1.0.0';
 const CONFIG = {
   // --- API Endpoints (SINGLE SOURCE OF TRUTH) ---
   API_BASE_URL: 'https://reclaim-api-142227390702.us-central1.run.app',
-  GMAIL_API_BASE: 'https://www.googleapis.com/gmail/v1/users/me',
 
   VERSION: VERSION,
 
@@ -28,6 +27,12 @@ const CONFIG = {
   EXPIRING_SOON_DAYS: 7,
   CRITICAL_DAYS: 3,
   THREAD_MATCH_WINDOW_DAYS: 30,
+
+  // --- Reminders ---
+  // Days before a deadline to notify the user, and the local hours in which
+  // a notification may appear (from 9:00 until 21:00).
+  REMINDER_DAYS: [7, 3, 1],
+  REMINDER_HOURS: { from: 9, until: 21 },
 
   // --- Scan Windows (days) ---
   SCAN_WINDOW_FULL: 60,
@@ -64,6 +69,16 @@ const CONFIG = {
   // minimum_chrome_version: 116 already assumes that floor), so 1 minute is
   // the fastest safe cadence, not an arbitrary choice.
   BACKFILL_ALARM_INTERVAL_MS: 60 * 1000,
+
+  // --- Retry queue ---
+  // An email that could not be checked is tried again after 30 minutes, then
+  // 1h, 2h, 4h ... Ten tries span about ten days, which outlasts an outage but
+  // costs few AI calls for an email that will never work.
+  RETRY_BASE_MS: 30 * 60 * 1000,
+  RETRY_MAX_ATTEMPTS: 10,
+  // Batches in a row without a single answer before a scan stops: at that
+  // point the problem is the service, not the emails.
+  MAX_FAILED_CHUNKS_IN_A_ROW: 2,
 
   // --- Token ---
   TOKEN_VALIDATION_INTERVAL_MS: 5 * 60 * 1000,

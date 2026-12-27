@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy — Reclaim</title>
-  <meta name="description" content="Reclaim privacy policy. Your data stays in your browser.">
+  <meta name="description" content="What Reclaim reads in your Gmail, where it goes, and how to remove it.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -46,173 +46,73 @@
       </a>
 
       <h1>Privacy Policy</h1>
-      <p class="updated">Last Updated: February 17, 2026</p>
+      <p class="updated">Last updated: December 27, 2026</p>
 
-      <p>Reclaim is a browser extension that helps you track return windows on online purchases. This privacy policy explains what data we collect, how we use it, and your rights.</p>
+      <p>Reclaim is a free Chrome extension, made by Justin Koufopoulos, that finds your online orders in Gmail and tracks when each return window closes. This page says what it reads, where that goes, and how to remove it.</p>
 
       <div class="summary-card">
         <ul>
-          <li>We read your Gmail to find order confirmation emails</li>
-          <li>We extract order details (merchant, items, dates) to calculate return deadlines</li>
-          <li><strong>All order data is stored locally in your browser</strong> &mdash; nothing is saved on any server</li>
-          <li>We never sell your data or show you ads</li>
-          <li>You can delete your data at any time</li>
+          <li>Reclaim can read your Gmail. It cannot send, change or delete anything.</li>
+          <li>To find your orders, it sends <strong>purchase emails to our server and to Google's Gemini AI</strong>.</li>
+          <li>Your orders are saved in your browser. Our server keeps no copy of your emails or orders.</li>
+          <li>We don't sell your data, show ads, or train AI on your emails.</li>
         </ul>
       </div>
 
-      <div class="callout">
-        <strong>AI Processing Disclosure:</strong> Email content from purchase-related emails is sent to Google's Gemini AI for analysis. Content is processed in real-time and not stored on any server.
-      </div>
-
-      <hr>
-
-      <h2>What Data We Collect</h2>
-
-      <h3>Email Data</h3>
-      <p>When you use Reclaim, we access your Gmail to find purchase-related emails. We collect:</p>
+      <h2>What Reclaim reads</h2>
       <ul>
-        <li><strong>Email metadata:</strong> Subject line, sender, date received</li>
-        <li><strong>Order information:</strong> Merchant name, items purchased, order numbers, delivery dates</li>
-        <li><strong>Return policy details:</strong> Return deadlines extracted from emails</li>
-      </ul>
-      <p>We do <strong>NOT</strong> collect:</p>
-      <ul>
-        <li>Email content unrelated to purchases</li>
-        <li>Attachments</li>
-        <li>Your contacts or address book</li>
-        <li>Emails you send</li>
+        <li><strong>Purchase emails.</strong> Reclaim searches up to 60 days back for emails that Gmail lists under Purchases, and checks for new ones while Chrome is open. It reads their sender, subject, date and text.</li>
+        <li><strong>Cancellations.</strong> To stop tracking cancelled orders, it also searches for subjects with words like &ldquo;cancelled&rdquo; or &ldquo;cancellation&rdquo;. This can match an email that has nothing to do with shopping, such as a cancelled appointment. Emails that only this search finds are read in your browser and are not sent to us or to Gemini.</li>
+        <li><strong>Your Google account.</strong> Google gives Reclaim your account ID, name and profile picture. Reclaim uses the ID to recognize your account. It never sees your password.</li>
       </ul>
 
-      <h3>Account Information</h3>
-      <ul>
-        <li>Your Google account email address (for authentication)</li>
-        <li>No passwords are ever collected or stored</li>
-      </ul>
-
-      <h3>Usage Data</h3>
-      <ul>
-        <li>Extension feature usage (anonymized)</li>
-        <li>Error logs for debugging (no personal data)</li>
-      </ul>
-
-      <hr>
-
-      <h2>How We Use Your Data</h2>
-      <ol>
-        <li><strong>Calculate return deadlines</strong> &mdash; We analyze order emails to determine when return windows expire</li>
-        <li><strong>Send reminders</strong> &mdash; We notify you before return deadlines pass</li>
-        <li><strong>Improve the service</strong> &mdash; Anonymized usage data helps us fix bugs and add features</li>
-      </ol>
-      <p>We do <strong>NOT</strong>:</p>
-      <ul>
-        <li>Sell your data to third parties</li>
-        <li>Use your data for advertising</li>
-        <li>Share your data with marketers</li>
-        <li>Train AI models on your personal data</li>
-      </ul>
-
-      <hr>
-
-      <h2>Where Data Is Stored</h2>
-
-      <h3>On Your Device (Primary Storage)</h3>
-      <p>All extracted order data &mdash; return cards, merchant details, deadlines, and order metadata &mdash; is stored locally in your browser using <code>chrome.storage.local</code>. This data never leaves your device except during email processing (described below).</p>
-
-      <h3>Transient Server Processing</h3>
-      <p>When scanning emails, the extension sends email content to our backend server for AI-powered extraction. The server:</p>
-      <ul>
-        <li>Receives email content, processes it through the extraction pipeline, and returns structured order data</li>
-        <li><strong>Does not store any email content or order data</strong> &mdash; processing is entirely transient</li>
-        <li>Runs on Google Cloud Run (US region) with TLS 1.3 encryption in transit</li>
-      </ul>
-
-      <h3>Third-Party Services</h3>
+      <h2>Where it goes</h2>
+      <p>Everything is sent over encrypted connections.</p>
       <table>
         <thead>
-          <tr><th>Service</th><th>Purpose</th><th>Data Shared</th><th>Retention</th></tr>
+          <tr><th>Where</th><th>What</th><th>Kept for</th></tr>
         </thead>
         <tbody>
-          <tr><td>Google Gmail API</td><td>Read order emails</td><td>Email content (read-only)</td><td>None &mdash; read in real-time</td></tr>
-          <tr><td>Google Gemini AI</td><td>Extract order details</td><td>Email text for processing</td><td>None &mdash; processed transiently</td></tr>
-          <tr><td>Google Cloud Run</td><td>Host extraction API</td><td>Email text passed through</td><td>None &mdash; stateless</td></tr>
+          <tr>
+            <td><strong>Your browser</strong></td>
+            <td>Your orders: store, items, price, order number, dates, and what the email says about returns. Also your account ID and name, and a list of the emails already checked.</td>
+            <td>Until you remove Reclaim</td>
+          </tr>
+          <tr>
+            <td><strong>Our server</strong>, on Google Cloud in the US</td>
+            <td>Purchase emails, to work out what you bought and by when you can return it.</td>
+            <td>Not kept</td>
+          </tr>
+          <tr>
+            <td><strong>Our server's logs</strong></td>
+            <td>Time, IP address, browser version, a scrambled form of your account ID, how many emails were checked, and any errors. No email text and no orders.</td>
+            <td>30 days</td>
+          </tr>
+          <tr>
+            <td><strong>Google's Gemini AI</strong></td>
+            <td>The sender, subject and text of purchase emails. Google may process them in any country. It does not train its AI on them.</td>
+            <td><a href="https://docs.cloud.google.com/gemini/platform/models/safety/abuse-monitoring">Up to 30 days</a>, to check for abuse. If Google's systems flag an email, up to 90 days, and its staff may read it.</td>
+          </tr>
+          <tr>
+            <td><strong>Streak</strong>, whose InboxSDK shows our sidebar in Gmail</td>
+            <td>A scrambled form of your Gmail address, which Gmail features and settings you use, and technical errors. It is built to leave out the text of your emails.</td>
+            <td>See <a href="https://www.streak.com/privacy">Streak's privacy policy</a></td>
+          </tr>
         </tbody>
       </table>
+      <p>Reclaim's use of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> and the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy</a>, including their Limited Use requirements. We use your Gmail data only to find your orders and track their returns. Google Workspace APIs are not used to develop, improve, or train non-personalized AI and/or ML models.</p>
 
-      <hr>
-
-      <h2>Data Retention</h2>
-      <ul>
-        <li><strong>Local data:</strong> Kept in your browser until you clear it or uninstall the extension</li>
-        <li><strong>Server-side:</strong> No data is retained &mdash; all processing is transient</li>
-        <li><strong>Account deletion:</strong> Clear all local data from Settings &gt; Clear Data, then revoke Gmail access</li>
-      </ul>
-
-      <hr>
-
-      <h2>Your Rights</h2>
-      <p>You have the right to:</p>
+      <h2>How to remove your data</h2>
       <ol>
-        <li><strong>Access your data</strong> &mdash; View all data in the extension sidebar</li>
-        <li><strong>Delete your data</strong> &mdash; Remove all stored data from Settings &gt; Clear Data</li>
-        <li><strong>Revoke access</strong> &mdash; Disconnect Gmail access from your Google Account settings</li>
+        <li><strong>Remove the extension.</strong> Right-click the Reclaim icon in Chrome and choose &ldquo;Remove from Chrome&rdquo;. Chrome then deletes everything Reclaim saved, including your orders.</li>
+        <li><strong>End its access to Gmail.</strong> Open <a href="https://myaccount.google.com/linkedapps">your Google Account's linked apps</a>, select Reclaim, and remove its access.</li>
       </ol>
+      <p>After that, nothing new is sent. Our logs and Google's copies expire within the times above.</p>
 
-      <h3>How to Delete Your Data</h3>
-      <ol>
-        <li>Open the Reclaim extension</li>
-        <li>Click Settings (gear icon)</li>
-        <li>Click "Clear All Data"</li>
-        <li>Confirm deletion</li>
-      </ol>
-      <p>To also revoke Gmail access:</p>
-      <ol>
-        <li>Go to <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a></li>
-        <li>Find "Reclaim" in the list</li>
-        <li>Click "Remove Access"</li>
-      </ol>
-
-      <hr>
-
-      <h2>Children's Privacy</h2>
-      <p>Reclaim is not intended for users under 13 years of age. We do not knowingly collect data from children.</p>
-
-      <hr>
-
-      <h2>Changes to This Policy</h2>
-      <p>We may update this privacy policy from time to time. We will notify you of significant changes through the extension.</p>
-
-      <hr>
-
-      <h2>Contact Us</h2>
-      <p>For privacy questions or data requests:</p>
-      <ul>
-        <li><strong>GitHub Issues:</strong> <a href="https://github.com/jkoufopoulos/shopq-prototype/issues">github.com/jkoufopoulos/shopq-prototype/issues</a></li>
-      </ul>
-
-      <hr>
-
-      <h2>California Privacy Rights (CCPA)</h2>
-      <ul>
-        <li>Right to know what data is collected</li>
-        <li>Right to delete personal information</li>
-        <li>Right to opt-out of data sales (we don't sell data)</li>
-        <li>Right to non-discrimination for exercising privacy rights</li>
-      </ul>
-
-      <hr>
-
-      <h2>European Privacy Rights (GDPR)</h2>
-      <p>EU residents have additional rights under GDPR:</p>
-      <ul>
-        <li>Right to access, rectification, and erasure</li>
-        <li>Right to restrict processing</li>
-        <li>Right to data portability</li>
-        <li>Right to object to processing</li>
-        <li>Right to lodge a complaint with a supervisory authority</li>
-      </ul>
-      <p><strong>Legal Basis for Processing:</strong> Legitimate interest (providing the service you requested)</p>
-      <p><strong>Data Controller:</strong> Justin Koufopoulos</p>
-      <p><strong>Contact:</strong> <a href="https://github.com/jkoufopoulos/shopq-prototype/issues">github.com/jkoufopoulos/shopq-prototype/issues</a></p>
+      <h2>Questions and requests</h2>
+      <p>Wherever you live, you can ask what we hold about you, or ask us to delete it. Open an issue <a href="https://github.com/jkoufopoulos/shopq-prototype/issues">on GitHub</a>. Issues are public, so please leave out personal details.</p>
+      <p>Reclaim is for adults. Please don't use it if you are under 18.</p>
+      <p>When this policy changes, we update this page and its date. Before Reclaim uses your data in a new way, it will ask you.</p>
 
     </div>
   </main>
