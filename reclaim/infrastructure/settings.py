@@ -27,7 +27,9 @@ GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "relaim")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")  # Vertex AI model
 GEMINI_LOCATION = os.getenv("GEMINI_LOCATION", "global")
-GEMINI_MAX_TOKENS = int(os.getenv("GEMINI_MAX_TOKENS", "1024"))
+# Covers the model's hidden reasoning as well as the answer. At 1024, gemini-helium often
+# ran out before it finished the JSON: 19 of 47 eval emails came back unreadable (2026-12-27).
+GEMINI_MAX_TOKENS = int(os.getenv("GEMINI_MAX_TOKENS", "8192"))
 GEMINI_TEMPERATURE = float(os.getenv("GEMINI_TEMPERATURE", "1.0"))
 
 # OpenAI (optional)
