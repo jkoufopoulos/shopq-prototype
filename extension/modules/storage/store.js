@@ -287,6 +287,7 @@ async function upsertOrder(order) {
     STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID,
     STORAGE_KEYS.ORDER_KEY_BY_TRACKING,
     STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT,
+    STORAGE_KEYS.CANCELLED_ORDER_IDS,
   ]);
 
   // Decrypted in full: entity resolution below compares plaintext
@@ -296,6 +297,12 @@ async function upsertOrder(order) {
   const orderIdIndex = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
   const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
   const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
+
+  // Before the matching below, which keeps cancelled orders apart from new ones
+  const cancelledIds = result[STORAGE_KEYS.CANCELLED_ORDER_IDS] || [];
+  if (order.order_status === ORDER_STATUS.ACTIVE && cancelledIds.includes(order.order_id)) {
+    order.order_status = ORDER_STATUS.CANCELLED;
+  }
 
   // Entity resolution: if this order_key doesn't exist in storage,
   // check if it matches an existing order under a different key
@@ -468,7 +475,9 @@ async function updateOrderStatus(order_key, status) {
 
 /**
  * Cancel an order by its merchant order number (order_id).
- * Looks up the order via the order_id index and marks it as CANCELLED.
+ * Looks up the order via the order_id index and marks it as CANCELLED. If it is
+ * not stored yet, upsertOrder() does that later: the email of an order can be
+ * read after the one that cancels it.
  *
  * @param {string} order_id - Merchant order number (e.g., Amazon order number)
  * @returns {Promise<Order|null>} The cancelled order, or null if not found
@@ -478,7 +487,12 @@ async function cancelOrderByOrderId(order_id) {
 
   const order = await findOrderByOrderId(order_id);
   if (!order) {
-    console.log(STORE_LOG_PREFIX, 'Cancel: no order found for order_id:', order_id);
+    console.log(STORE_LOG_PREFIX, 'Cancel: no order yet for order_id:', order_id);
+    await withStorageLock(async () => {
+      const key = STORAGE_KEYS.CANCELLED_ORDER_IDS;
+      const cancelledIds = (await chrome.storage.local.get(key))[key] || [];
+      await chrome.storage.local.set({ [key]: [...new Set([...cancelledIds, order_id])] });
+    });
     return null;
   }
 
@@ -1232,6 +1246,10 @@ async function deduplicateStoredOrders(merchantKeys) {
           continue;
         }
 
+        // The same item ordered again after a cancellation is a new order.
+        if (a.order_status !== b.order_status
+          && [a, b].some(order => order.order_status === ORDER_STATUS.CANCELLED)) continue;
+
         // Tracking-number conflict guard: distinct tracking numbers (with no
         // shared order_id to vouch for them) = different orders → never merge
         // on item-text similarity alone.
@@ -1294,6 +1312,10 @@ async function deduplicateStoredOrders(merchantKeys) {
 
         // Same order_id = safe to merge (skip fuzzy check)
         if (!(loserId && winnerId && loserId === winnerId)) {
+          // A cancelled order and a new one (same as the pairwise stage).
+          if (loser.order.order_status !== winner.order.order_status
+            && [loser, winner].some(({ order }) => order.order_status === ORDER_STATUS.CANCELLED)) continue;
+
           // Tracking-number conflict guard (same as the pairwise stage): with
           // no shared order_id, distinct tracking numbers mean distinct orders.
           const loserTrk = (loser.order.tracking_number || '').trim().toUpperCase();

@@ -21,7 +21,7 @@ from reclaim.llm.prompts import load_prompt
 from reclaim.returns.extractor import ExtractionResult, ExtractionStage, ReturnableReceiptExtractor
 from reclaim.returns.field_extractor import ReturnFieldExtractor
 from reclaim.returns.filters import FilterResult, MerchantDomainFilter
-from reclaim.returns.models import ReturnConfidence
+from reclaim.returns.models import ReturnCard, ReturnConfidence
 from reclaim.returns.returnability_classifier import (
     ReceiptType,
     ReturnabilityClassifier,
@@ -371,7 +371,6 @@ class TestReturnFieldExtractor:
             ("amount", "$1,299.00", 1299.0),
             ("amount", "1.299,00 €", None),
             ("return_window_days", "30 days", 30),
-            ("return_window_days", "2 weeks", None),
             ("order_number", 2000123456789, "2000123456789"),
             ("delivery_date", ["2027-01-04"], None),
         ],
@@ -384,6 +383,23 @@ class TestReturnFieldExtractor:
 
         assert (fields["merchant_name"], fields["item_summary"]) == ("Nike", "Shoes")
         assert fields[field] == kept
+
+    @pytest.mark.parametrize(
+        ("field", "given"),
+        [
+            ("return_window_days", "2 weeks"),
+            ("return_window_days", "14-30 days"),
+            ("explicit_return_by", ["2027-01-15"]),
+        ],
+    )
+    def test_an_unreadable_deadline_is_not_replaced_by_the_store_default(
+        self, extractor, field, given
+    ):
+        """The default can be later than the real deadline. A retry asks again."""
+        answer = {"merchant_name": "Nike", "item_summary": "Shoes", field: given}
+
+        with pytest.raises(ValueError, match="unusable answer"):
+            extractor._parse_llm_response(json.dumps(answer))
 
     def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
         """Sanity check: when the LLM finds a real product name, it must
@@ -601,217 +617,41 @@ class TestBatchConcurrency:
 
 
 # =============================================================================
-# Cross-Email Cancellation Suppression Tests
+# Cancellations
 # =============================================================================
 
 
-class TestCancellationDetection:
-    """Test cross-email cancellation/refund detection."""
+def test_an_order_is_kept_when_an_email_in_the_batch_mentions_a_cancellation(monkeypatch):
+    """Which orders were cancelled is decided in the extension, see scanner.js."""
+    extractor = ReturnableReceiptExtractor()
+    card = ReturnCard(
+        id="card",
+        user_id="user",
+        merchant="Amazon",
+        merchant_domain="amazon.com",
+        item_summary="Lamp",
+        order_number="112-1234567-1234567",
+        source_email_ids=["order"],
+    )
+    answers = {
+        "order": ExtractionResult(success=True, card=card, stage_reached="complete"),
+        "failed": ExtractionResult(success=False, stage_reached="classifier"),
+    }
+    monkeypatch.setattr(extractor, "_process_one_email", lambda _user, email: answers[email["id"]])
 
-    @pytest.fixture
-    def extractor(self):
-        return ReturnableReceiptExtractor()
-
-    @pytest.mark.parametrize(
-        ("subject", "body"),
+    results = extractor.process_email_batch(
+        "user",
         [
-            ("Your order has been canceled", "Order 112-9862455-9195428"),
-            ("About your order", "Order 112-9862455-9195428 has been canceled."),
+            {"id": "order", "subject": "Your order", "body": "Order 112-1234567-1234567"},
+            {
+                "id": "failed",
+                "subject": "Your cancellation request",
+                "body": "Order 112-1234567-1234567 couldn't be cancelled.",
+            },
         ],
     )
-    def test_detects_the_american_spelling(self, extractor, subject, body):
-        emails = [{"id": "msg_cancel_us", "subject": subject, "body": body}]
 
-        assert extractor._detect_cancelled_orders(emails) == {"112-9862455-9195428"}
-
-    def test_detect_cancellation_in_subject(self, extractor):
-        """Emails with cancellation keywords in subject should be detected."""
-        emails = [
-            {
-                "id": "msg_cancel_1",
-                "subject": "Your order has been cancelled",
-                "body": "Order 112-9862455-9195428 was cancelled.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-9862455-9195428" in cancelled
-
-    def test_detect_cancellation_in_body(self, extractor):
-        """Emails with cancellation keywords in body should be detected."""
-        emails = [
-            {
-                "id": "msg_cancel_2",
-                "subject": "Update on your order",
-                "body": "Item cancelled successfully. Order 112-1440009-6256267.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-1440009-6256267" in cancelled
-
-    def test_detect_refund_email(self, extractor):
-        """Refund emails (advance refund issued) should be detected."""
-        emails = [
-            {
-                "id": "msg_refund_1",
-                "subject": "Advance refund issued",
-                "body": "We've issued a refund for order 112-7753414-7425800.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-7753414-7425800" in cancelled
-
-    def test_detect_refund_body_keyword(self, extractor):
-        """Refund signals in body should be detected."""
-        emails = [
-            {
-                "id": "msg_refund_2",
-                "subject": "An update on your order",
-                "body": "We've issued your refund for order 112-7753414-7425800. "
-                "The item is being returned to us by the carrier.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-7753414-7425800" in cancelled
-
-    def test_no_cancellation_in_normal_email(self, extractor):
-        """Normal order/shipping emails should not trigger cancellation detection."""
-        emails = [
-            {
-                "id": "msg_order_1",
-                "subject": "Your order has shipped",
-                "body": "Your order 112-1234567-8901234 has shipped!",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert len(cancelled) == 0
-
-    def test_multiple_cancellations(self, extractor):
-        """Multiple cancellation emails should accumulate order numbers."""
-        emails = [
-            {
-                "id": "msg_cancel_a",
-                "subject": "Order cancelled",
-                "body": "Order 112-1111111-1111111 has been cancelled.",
-            },
-            {
-                "id": "msg_cancel_b",
-                "subject": "Refund issued",
-                "body": "Refund for order 112-2222222-2222222.",
-            },
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-1111111-1111111" in cancelled
-        assert "112-2222222-2222222" in cancelled
-
-    def test_cancellation_email_without_order_number(self, extractor):
-        """Cancellation email without order number should not produce matches."""
-        emails = [
-            {
-                "id": "msg_cancel_no_order",
-                "subject": "Your order has been cancelled",
-                "body": "Your recent order was cancelled. Contact support for details.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert len(cancelled) == 0
-
-    def test_suppress_cancelled_cards(self, extractor):
-        """Cards with cancelled order numbers should be converted to rejections."""
-        # Create a mock successful result
-        from reclaim.returns.models import ReturnCard
-
-        card = ReturnCard(
-            id="test-id",
-            user_id="test_user",
-            merchant="Amazon",
-            item_summary="Nintendo Switch",
-            order_number="112-9862455-9195428",
-        )
-        result = ExtractionResult(success=True, card=card, stage_reached="complete")
-
-        cancelled = {"112-9862455-9195428"}
-        suppressed = extractor._suppress_cancelled_cards([result], cancelled)
-
-        assert len(suppressed) == 1
-        assert not suppressed[0].success
-        assert suppressed[0].stage_reached == "cancellation_check"
-        assert "cancelled_order:112-9862455-9195428" in suppressed[0].rejection_reason
-
-    def test_suppress_leaves_non_cancelled_cards(self, extractor):
-        """Cards without cancelled order numbers should be left alone."""
-        from reclaim.returns.models import ReturnCard
-
-        card = ReturnCard(
-            id="test-id",
-            user_id="test_user",
-            merchant="Amazon",
-            item_summary="Good item",
-            order_number="112-0000000-0000000",
-        )
-        result = ExtractionResult(success=True, card=card, stage_reached="complete")
-
-        cancelled = {"112-9999999-9999999"}  # Different order
-        suppressed = extractor._suppress_cancelled_cards([result], cancelled)
-
-        assert len(suppressed) == 1
-        assert suppressed[0].success
-        assert suppressed[0].card.order_number == "112-0000000-0000000"
-
-    def test_suppress_leaves_cards_without_order_number(self, extractor):
-        """Cards without order numbers should not be affected by suppression."""
-        from reclaim.returns.models import ReturnCard
-
-        card = ReturnCard(
-            id="test-id",
-            user_id="test_user",
-            merchant="Unknown Store",
-            item_summary="Some item",
-            order_number=None,
-        )
-        result = ExtractionResult(success=True, card=card, stage_reached="complete")
-
-        cancelled = {"112-9862455-9195428"}
-        suppressed = extractor._suppress_cancelled_cards([result], cancelled)
-
-        assert len(suppressed) == 1
-        assert suppressed[0].success
-
-    def test_extraction_result_rejected_at_cancellation_check(self):
-        """Test the ExtractionResult.rejected_at_cancellation_check factory."""
-        original = ExtractionResult(
-            success=True,
-            email_id="msg-1",
-            card=None,
-            stage_reached="complete",
-            rejection_reason=None,
-        )
-        result = ExtractionResult.rejected_at_cancellation_check(original, "112-1234567-8901234")
-        assert result.email_id == "msg-1"
-        assert not result.success
-        assert result.stage_reached == "cancellation_check"
-        assert result.rejection_reason == "cancelled_order:112-1234567-8901234"
-        assert result.card is None
-
-    def test_case_insensitive_keyword_matching(self, extractor):
-        """Cancellation detection should be case-insensitive."""
-        emails = [
-            {
-                "id": "msg_case",
-                "subject": "YOUR ORDER HAS BEEN CANCELLED",
-                "body": "Order 112-5555555-5555555 has been CANCELLED.",
-            }
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert "112-5555555-5555555" in cancelled
-
-    def test_empty_email_fields(self, extractor):
-        """Emails with None/empty fields should not crash detection."""
-        emails = [
-            {"id": "msg_empty", "subject": None, "body": None},
-            {"id": "msg_empty2"},
-        ]
-        cancelled = extractor._detect_cancelled_orders(emails)
-        assert len(cancelled) == 0
+    assert [r.card for r in results if r.success] == [card]
 
 
 # =============================================================================
@@ -828,8 +668,6 @@ class TestDeduplication:
 
     def _make_result(self, merchant_domain, order_number, item_summary, email_id="msg_1"):
         """Helper to create a successful ExtractionResult with a card."""
-        from reclaim.returns.models import ReturnCard
-
         card = ReturnCard(
             id=f"card-{email_id}",
             user_id="test_user",

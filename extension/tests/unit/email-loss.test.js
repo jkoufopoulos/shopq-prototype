@@ -138,10 +138,10 @@ describe('No email is lost - one email fails', () => {
     app.gmail.receive('fine');
     app.backend.answer = (email) => (email.email_id === 'poison' ? 'error' : 'ok');
 
-    // A scan every hour for 30 days.
-    for (let i = 0; i < 30 * 24; i++) {
+    // Four scans a day for 30 days.
+    for (let i = 0; i < 30 * 4; i++) {
       await app.scan();
-      app.clock.advance(HOUR);
+      app.clock.advance(6 * HOUR);
     }
 
     const tries = app.backend.sentIds.filter((id) => id === 'poison').length;

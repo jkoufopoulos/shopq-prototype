@@ -169,7 +169,7 @@ reclaim/                        # Python FastAPI backend
 ├── returns/                    # Core domain
 │   ├── models.py               # ReturnCard, ReturnStatus, ReturnConfidence
 │   ├── types.py                # FilterResult, ExtractionResult, ExtractionStage
-│   ├── extractor.py            # Pipeline orchestrator (3-stage + dedup + cancellation)
+│   ├── extractor.py            # Pipeline orchestrator (3-stage + dedup)
 │   ├── filters.py              # Stage 1: Domain blocklist/allowlist + heuristics
 │   ├── filter_data.py          # Blocklists, grocery patterns, survey keywords
 │   ├── returnability_classifier.py  # Stage 2: LLM returnability check
@@ -278,7 +278,6 @@ POST /api/returns/process-batch ────────► Backend
                               │  Build ReturnCard + deadline
                               │    ↓
                               └────► Deduplicate (3-pass)          extractor.py:646
-                                     Suppress cancellations        extractor.py:465
                                            │
   ◄── {cards[], stats} ───────────────────│
   │

@@ -195,7 +195,7 @@ function makeApp({ config = {} } = {}) {
     return jsonResponse(url, 200, {
       id,
       internalDate: String(message.date),
-      snippet: 'Thanks for your order',
+      snippet: message.body.replace(/\s+/g, ' ').slice(0, 200),
       payload: {
         mimeType: 'multipart/alternative',
         headers: [
@@ -270,7 +270,8 @@ function makeApp({ config = {} } = {}) {
   });
   const store = loadModuleFunctions('modules/storage/store.js', { ...shared, ...resolution });
   const api = loadModuleFunctions('modules/returns/api.js', shared);
-  const scanner = loadModuleFunctions('modules/sync/scanner.js', { ...shared, ...store, ...api });
+  const filter = loadModuleFunctions('modules/pipeline/filter.js', shared);
+  const scanner = loadModuleFunctions('modules/sync/scanner.js', { ...shared, ...store, ...api, ...filter });
   const refresh = loadModuleFunctions('modules/sync/refresh.js', {
     ...shared,
     ...store,

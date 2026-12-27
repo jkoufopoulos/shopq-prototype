@@ -173,16 +173,13 @@ def test_skipping_an_email_logs_the_rule_but_not_the_words_it_matched(
     assert _leaks(caplog) == []
 
 
-def test_merging_and_cancelling_orders_logs_nothing_from_them(post, caplog):
+def test_merging_orders_logs_nothing_from_them(post, caplog):
     resp = post(
         _email("msg-1"),
         _email("msg-2", subject="SUBJECT-TEXT shipped"),
-        _email("msg-3", subject="Your order has been cancelled"),
-        _email("msg-4", subject="Order cancelled", body="BODY-TEXT 112-7654321-7654321"),
     )
 
     assert resp.status_code == 200
-    assert "Cancellation detected" in caplog.text
     assert _leaks(caplog) == []
 
 

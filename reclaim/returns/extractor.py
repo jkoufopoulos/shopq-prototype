@@ -165,31 +165,9 @@ class ReturnableReceiptExtractor:
     1. MerchantDomainFilter → Quick domain-based pre-filter (free)
     2. ReturnabilityClassifier → LLM decides if returnable (~$0.0001)
     3. ReturnFieldExtractor → Hybrid LLM + rules extraction (~$0.0002)
-    4. Cross-email cancellation check → Suppress orders cancelled in other emails (free)
 
     Total cost per email: ~$0.00005 (accounting for filter rejection rate)
     """
-
-    # Amazon order number pattern: 3-7-7 digits
-    _AMAZON_ORDER_RE = re.compile(r"\b\d{3}-\d{7}-\d{7}\b")
-
-    # Cancellation/refund signals in subject lines (case-insensitive matching)
-    _CANCELLATION_SUBJECT_KEYWORDS = [
-        "cancelled",
-        "cancellation",
-        "advance refund issued",
-        "refund issued",
-    ]
-
-    # Cancellation/refund signals in email body (case-insensitive matching)
-    _CANCELLATION_BODY_KEYWORDS = [
-        "your order was cancelled",
-        "has been cancelled",
-        "item cancelled successfully",
-        "being returned to us by the carrier",
-        "we've issued your refund",
-        "we have issued your refund",
-    ]
 
     def __init__(self, merchant_rules_path: Path | None = None):
         """
@@ -421,85 +399,6 @@ class ReturnableReceiptExtractor:
             updated_at=now,
         )
 
-    def _detect_cancelled_orders(self, emails: list[dict[str, Any]]) -> set[str]:
-        """Scan emails for cancellation/refund signals and extract cancelled order numbers.
-
-        This is a free, deterministic post-processing step that checks all emails
-        in a batch for cancellation keywords and extracts order numbers from matches.
-
-        Returns:
-            Set of order number strings found in cancellation emails.
-        """
-        cancelled: set[str] = set()
-
-        for email in emails:
-            # The keywords use the British spelling.
-            subject = (email.get("subject") or "").lower().replace("canceled", "cancelled")
-            body = (email.get("body") or "").lower().replace("canceled", "cancelled")
-
-            is_cancellation = False
-
-            # Check subject for cancellation signals
-            for keyword in self._CANCELLATION_SUBJECT_KEYWORDS:
-                if keyword in subject:
-                    is_cancellation = True
-                    break
-
-            # Check body for cancellation signals (only if subject didn't match)
-            if not is_cancellation:
-                for keyword in self._CANCELLATION_BODY_KEYWORDS:
-                    if keyword in body:
-                        is_cancellation = True
-                        break
-
-            if not is_cancellation:
-                continue
-
-            # Extract order numbers from the cancellation email (use original case)
-            raw_subject = email.get("subject") or ""
-            raw_body = email.get("body") or ""
-            order_numbers = self._AMAZON_ORDER_RE.findall(raw_subject + " " + raw_body)
-
-            if order_numbers:
-                cancelled.update(order_numbers)
-                logger.info("Cancellation detected: %d order numbers", len(order_numbers))
-
-        return cancelled
-
-    def _suppress_cancelled_cards(
-        self,
-        results: list[ExtractionResult],
-        cancelled_orders: set[str],
-    ) -> list[ExtractionResult]:
-        """Suppress ReturnCards whose orders were cancelled in other emails.
-
-        Converts successful results with matching order numbers into rejections.
-
-        Args:
-            results: List of extraction results (post-dedup).
-            cancelled_orders: Set of order numbers found in cancellation emails.
-
-        Returns:
-            Modified results list with cancelled orders converted to rejections.
-        """
-        suppressed = []
-        for result in results:
-            if (
-                result.success
-                and result.card
-                and result.card.order_number
-                and result.card.order_number in cancelled_orders
-            ):
-                order_num = result.card.order_number
-                logger.info("Suppressing the card of a cancelled order")
-                counter("returns.extraction.suppressed_cancelled")
-                suppressed.append(
-                    ExtractionResult.rejected_at_cancellation_check(result, order_num)
-                )
-            else:
-                suppressed.append(result)
-        return suppressed
-
     def _process_one_email(
         self,
         user_id: str,
@@ -577,11 +476,6 @@ class ReturnableReceiptExtractor:
 
         # Deduplicate successful results
         results = self._deduplicate_results(results)
-
-        # Cross-email cancellation suppression (free, deterministic)
-        cancelled_orders = self._detect_cancelled_orders(emails)
-        if cancelled_orders:
-            results = self._suppress_cancelled_cards(results, cancelled_orders)
 
         # Sort source_email_ids: order confirmation first, then unknown, then shipping
         subject_by_id = {e["id"]: e.get("subject", "") for e in emails}

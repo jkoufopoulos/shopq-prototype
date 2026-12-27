@@ -109,6 +109,7 @@
  * @property {number} last_scan_epoch_ms - Last scan timestamp
  * @property {number} last_scan_internal_date_ms - Last processed email date
  * @property {Object<string, RetryEntry>} retry_queue - email_id -> when to try it again
+ * @property {string[]} cancelled_order_ids - Orders that were cancelled before they were stored
  * @property {number} scan_paused_until_ms - Automatic scans wait until this time (0 = not paused)
  * @property {Object<string, LLMExtraction>} [template_cache] - Template hash -> extraction
  */
@@ -135,6 +136,8 @@ const STORAGE_KEYS = {
   // Emails that could not be checked yet. The date cursor may move past them,
   // so this is the only record that they still need an answer.
   RETRY_QUEUE: 'retry_queue',
+  // Order numbers whose cancellation was read before the order itself.
+  CANCELLED_ORDER_IDS: 'cancelled_order_ids',
   // Set when the backend can't check any email (daily limit reached, outage).
   SCAN_PAUSED_UNTIL_MS: 'scan_paused_until_ms',
   // The last reminder sent for each order that is due soon.

@@ -5,7 +5,6 @@
  * - extractOrderNumber
  * - normalizeMerchantDomain
  * - generateOrderKey
- * - detectCancelledOrders
  */
 
 const scanner = loadModuleFunctions('modules/sync/scanner.js');
@@ -251,65 +250,6 @@ describe('Scanner - generateOrderKey', () => {
     const key1 = scanner.generateOrderKey(card);
     const key2 = scanner.generateOrderKey(card);
     assertEqual(key1, key2, 'Same input → same key');
-  });
-});
-
-// ============================================================
-// detectCancelledOrders
-// ============================================================
-
-describe('Scanner - detectCancelledOrders', () => {
-  it('detects cancelled Amazon order from subject', () => {
-    const metas = [{
-      id: 'msg1',
-      subject: 'Your order 123-4567890-1234567 has been cancelled',
-      snippet: '',
-    }];
-    const result = scanner.detectCancelledOrders(metas);
-    assert(result.has('123-4567890-1234567'), 'Detected cancelled order');
-  });
-
-  it('detects refund signal in subject', () => {
-    const metas = [{
-      id: 'msg2',
-      subject: 'Refund issued for order 111-2222222-3333333',
-      snippet: '',
-    }];
-    const result = scanner.detectCancelledOrders(metas);
-    assert(result.has('111-2222222-3333333'), 'Detected refund order');
-  });
-
-  it('detects cancellation from body snippet', () => {
-    const metas = [{
-      id: 'msg3',
-      subject: 'Update on order 999-8888888-7777777',
-      snippet: 'Your order was cancelled due to payment issue',
-    }];
-    const result = scanner.detectCancelledOrders(metas);
-    assert(result.has('999-8888888-7777777'), 'Detected from snippet');
-  });
-
-  it('returns empty set when no cancellations', () => {
-    const metas = [{
-      id: 'msg4',
-      subject: 'Your order has shipped',
-      snippet: 'Arriving tomorrow',
-    }];
-    const result = scanner.detectCancelledOrders(metas);
-    assertEqual(result.size, 0, 'No cancellations');
-  });
-
-  it('handles empty input', () => {
-    assertEqual(scanner.detectCancelledOrders([]).size, 0, 'Empty input');
-  });
-
-  it('handles multiple cancelled orders', () => {
-    const metas = [
-      { id: 'a', subject: 'Cancelled: 111-1111111-1111111', snippet: '' },
-      { id: 'b', subject: 'Cancellation: 222-2222222-2222222', snippet: '' },
-    ];
-    const result = scanner.detectCancelledOrders(metas);
-    assertEqual(result.size, 2, 'Two cancelled orders');
   });
 });
 

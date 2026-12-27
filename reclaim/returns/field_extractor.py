@@ -59,6 +59,9 @@ _NUMBER_IN_TEXT = {
     "return_window_days": re.compile(r"\D*?(\d{1,3})[\s-]*days?\b\D*", re.IGNORECASE),
 }
 
+# Without these the store's default applies, which can be later than the real deadline.
+_NEVER_LEFT_OUT = {"explicit_return_by", "return_window_days"}
+
 
 class LLMExtractionSchema(BaseModel):
     """Schema for LLM extraction response."""
@@ -92,7 +95,8 @@ class LLMExtractionSchema(BaseModel):
         """Leave out an optional field that can't be read, instead of failing.
 
         Failing costs the whole answer: the email is retried, and if the model
-        keeps answering like this, the order never shows up.
+        keeps answering like this, the order never shows up. A deadline that is
+        there but can't be read does fail, because a guess can be too late.
         """
         name = str(info.field_name)
         field = cls.model_fields[name]
@@ -107,6 +111,8 @@ class LLMExtractionSchema(BaseModel):
             pattern = _NUMBER_IN_TEXT.get(name)
             number = pattern.fullmatch(str(value)) if pattern else None
             if number is None:
+                if name in _NEVER_LEFT_OUT:
+                    raise
                 return field.default
             return handler("".join(number.groups(default="")).replace(",", ""))
 

@@ -88,7 +88,6 @@ class ExtractionStage(StrEnum):
     FILTER = "filter"
     CLASSIFIER = "classifier"
     EXTRACTOR = "extractor"
-    CANCELLATION_CHECK = "cancellation_check"
     COMPLETE = "complete"
     ERROR = "error"
 
@@ -156,21 +155,6 @@ class ExtractionResult:
             rejection_reason=f"classifier:{returnability.reason}",
             stage_reached=ExtractionStage.CLASSIFIER,
             retry_reason=RetryReason.ERROR if returnability.failed else None,
-        )
-
-    @classmethod
-    def rejected_at_cancellation_check(
-        cls, original_result: ExtractionResult, order_number: str
-    ) -> ExtractionResult:
-        """Rejection when a separate cancellation/refund email was found for the order."""
-        return cls(
-            success=False,
-            email_id=original_result.email_id,
-            filter_result=original_result.filter_result,
-            returnability_result=original_result.returnability_result,
-            extracted_fields=original_result.extracted_fields,
-            rejection_reason=f"cancelled_order:{order_number}",
-            stage_reached=ExtractionStage.CANCELLATION_CHECK,
         )
 
     @classmethod
