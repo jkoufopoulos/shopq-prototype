@@ -37,13 +37,42 @@ async function getAuthHeaders() {
   };
 }
 
+// Field limits of ExtractEmail in reclaim/api/routes/extract.py. The server
+// rejects the whole batch if one field is over, so trim before sending.
+// test_extract_route.py checks that both sides agree.
+const MAX_FIELD_CHARS = {
+  from_address: 500,
+  subject: 2000,
+  body: 50000,
+  body_html: 500000,
+};
+
+/**
+ * Shorten an email's fields to what the server accepts.
+ * @param {Object} email
+ * @returns {Object} A copy with no field over its limit
+ */
+function trimToServerLimits(email) {
+  const trimmed = { ...email };
+  for (const [field, max] of Object.entries(MAX_FIELD_CHARS)) {
+    if (trimmed[field]?.length > max) {
+      // An emoji is two characters here. The server also rejects half of one,
+      // so drop a first half left dangling at the cut.
+      trimmed[field] = trimmed[field].slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+    }
+  }
+  return trimmed;
+}
+
 /**
  * Process a batch of emails through the stateless extraction pipeline.
  * Sends all emails in one request for cross-email dedup and cancellation suppression.
  * No data is persisted on the server — results are returned as JSON.
  *
  * @param {Array<{email_id: string, from_address: string, subject: string, body: string, body_html?: string, received_at?: string}>} emails
- * @returns {Promise<{results: Array<{email_id: string, success: boolean, card?: Object, rejection_reason?: string}>, stats: Object}>}
+ * @returns {Promise<{success: boolean, cards: Object[], failed_ids: string[], over_limit_ids: string[], stats: Object}>}
+ *   failed_ids and over_limit_ids are emails the server could not check. They
+ *   have no answer yet and must be sent again; every other email is done.
  */
 async function processEmailBatch(emails) {
   const headers = await getAuthHeaders();
@@ -51,7 +80,7 @@ async function processEmailBatch(emails) {
   const response = await fetch(`${API_BASE_URL}/api/extract`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ emails }),
+    body: JSON.stringify({ emails: emails.map(trimToServerLimits) }),
   });
 
   validateResponseOrigin(response);
@@ -69,9 +98,15 @@ async function processEmailBatch(emails) {
     .filter(r => r.success && r.card)
     .map(r => r.card);
 
+  const idsToRetry = (reason) => data.results
+    .filter(r => r.retry_reason === reason)
+    .map(r => r.email_id);
+
   return {
     success: true,
     cards,
+    failed_ids: idsToRetry('error'),
+    over_limit_ids: idsToRetry('daily_limit'),
     stats: {
       total: data.stats.total,
       rejected_filter: data.stats.rejected_filter,
@@ -79,10 +114,7 @@ async function processEmailBatch(emails) {
       rejected_empty: data.stats.rejected_empty,
       cards_created: data.stats.cards_extracted,
       cards_merged: 0,
-      // Subset of rejected_classifier that were LLM/system errors, not genuine
-      // "not returnable" decisions — lets the scan surface a degraded result
-      // instead of a false "no purchases" during an LLM outage.
-      classifier_errors: data.stats.classifier_errors || 0,
+      daily_limit_resets_in_s: data.stats.daily_limit_resets_in_s ?? null,
     },
   };
 }

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Reclaim",
   "version": "1.0.0",
-  "description": "Track return windows on your online purchases. Never miss a return deadline again.",
+  "description": "Finds your online orders in Gmail, tracks when each return window closes, and reminds you before it does.",
 
   "minimum_chrome_version": "116",
   "homepage_url": "https://github.com/jkoufopoulos/shopq-prototype",
@@ -10,7 +10,6 @@
   "permissions": [
     "identity",
     "storage",
-    "tabs",
     "scripting",
     "notifications",
     "alarms"
@@ -19,10 +18,8 @@
   "host_permissions": [
     "https://mail.google.com/*",
     "https://gmail.googleapis.com/*",
-    "https://www.googleapis.com/gmail/*",
     "https://www.googleapis.com/oauth2/*",
-    "https://reclaim-api-142227390702.us-central1.run.app/*",
-    "https://*.inboxsdk.com/*"
+    "https://reclaim-api-142227390702.us-central1.run.app/*"
   ],
 
   "content_security_policy": {
@@ -34,6 +31,7 @@
   },
 
   "action": {
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

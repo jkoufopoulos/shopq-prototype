@@ -1,5 +1,9 @@
 # Reclaim — Architecture Document
 
+> **Out of date.** This describes an earlier design. The server no longer has a
+> database, a login of its own or Uber pickup: orders are saved only in the
+> browser. See [README.md](README.md) for how Reclaim works today.
+
 > **Last updated**: 2026-02-10
 > **Status**: Living document — every non-trivial claim cites source as `path/file.ext:lineN::symbol`
 

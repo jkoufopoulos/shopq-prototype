@@ -27,7 +27,7 @@ from reclaim.config import (
     PIPELINE_MIN_BODY_CHARS,
 )
 from reclaim.infrastructure.llm_budget import check_budget, record_llm_call
-from reclaim.observability.logging import get_logger
+from reclaim.observability.logging import describe_error, get_logger
 from reclaim.observability.telemetry import counter, log_event
 from reclaim.returns.field_extractor import ReturnFieldExtractor
 from reclaim.returns.filters import MerchantDomainFilter
@@ -35,9 +35,14 @@ from reclaim.returns.models import ReturnCard, ReturnConfidence
 from reclaim.returns.returnability_classifier import (
     ReturnabilityClassifier,
 )
-from reclaim.returns.types import ExtractedFields, ExtractionResult, ExtractionStage
+from reclaim.returns.types import (
+    ExtractedFields,
+    ExtractionResult,
+    ExtractionStage,
+    RetryReason,
+)
 from reclaim.utils.html import html_to_text
-from reclaim.utils.redaction import redact, redact_subject
+from reclaim.utils.redaction import redact
 
 logger = get_logger(__name__)
 
@@ -258,12 +263,7 @@ class ReturnableReceiptExtractor:
             logger.info("Converted HTML body to text (%d chars)", len(body))
 
         counter("returns.extraction.started")
-        # SEC-016: Redact PII from logging
-        logger.info(
-            "EXTRACTION START: subject='%s' from='%s'",
-            redact_subject(subject),
-            redact(from_address),
-        )
+        logger.debug("EXTRACTION START: subject='%s' from='%s'", subject, from_address)
 
         # =========================================================
         # Stage 1: Domain Filter (FREE)
@@ -276,21 +276,15 @@ class ReturnableReceiptExtractor:
 
         if not filter_result.is_candidate:
             counter("returns.extraction.rejected_filter")
-            logger.info(
-                "STAGE 1 REJECTED: domain=%s reason=%s", filter_result.domain, filter_result.reason
-            )
-            log_event(
-                "returns.extraction.rejected",
-                stage="filter",
-                reason=filter_result.reason,
-                domain=filter_result.domain,
-            )
+            logger.debug("STAGE 1 REJECTED: domain=%s", filter_result.domain)
+            # After the colon comes what the rule matched, such as "doordash order".
+            rule = filter_result.reason.split(":")[0]
+            log_event("returns.extraction.rejected", stage="filter", reason=rule)
             return ExtractionResult.rejected_at_filter(filter_result)
 
         counter("returns.extraction.passed_filter")
-        logger.info(
-            "STAGE 1 PASSED: domain=%s -> proceeding to LLM classifier", filter_result.domain
-        )
+        logger.debug("STAGE 1 PASSED: domain=%s", filter_result.domain)
+        logger.info("STAGE 1 PASSED -> proceeding to LLM classifier")
 
         # =========================================================
         # SCALE-001: Budget Check before LLM calls
@@ -298,7 +292,9 @@ class ReturnableReceiptExtractor:
         budget_status = check_budget(user_id)
         if not budget_status.is_allowed:
             counter("returns.extraction.rejected_budget")
-            logger.warning("BUDGET EXCEEDED: user=%s reason=%s", user_id, budget_status.reason)
+            logger.warning(
+                "BUDGET EXCEEDED: user=%s reason=%s", redact(user_id), budget_status.reason
+            )
             log_event(
                 "returns.extraction.rejected",
                 stage="budget",
@@ -324,15 +320,9 @@ class ReturnableReceiptExtractor:
 
         if not returnability.is_returnable:
             counter("returns.extraction.rejected_classifier")
-            logger.info(
-                "STAGE 2 REJECTED BY LLM: type=%s reason=%s",
-                returnability.receipt_type.value,
-                returnability.reason,
-            )
             log_event(
                 "returns.extraction.rejected",
                 stage="classifier",
-                reason=returnability.reason,
                 receipt_type=returnability.receipt_type.value,
             )
             return ExtractionResult.rejected_at_classifier(filter_result, returnability)
@@ -346,6 +336,9 @@ class ReturnableReceiptExtractor:
         # =========================================================
         # Stage 3: Field Extraction (~$0.0002)
         # =========================================================
+        # SCALE-001: Record extractor LLM call. Before the call, because one
+        # that fails costs money too.
+        record_llm_call(user_id, "extractor")
         fields = self.field_extractor.extract(
             from_address=from_address,
             subject=subject,
@@ -353,9 +346,6 @@ class ReturnableReceiptExtractor:
             merchant_domain=filter_result.domain,
             received_at=received_at,
         )
-
-        # SCALE-001: Record extractor LLM call
-        record_llm_call(user_id, "extractor")
 
         counter("returns.extraction.passed_extractor")
 
@@ -376,10 +366,7 @@ class ReturnableReceiptExtractor:
             not card.item_summary or item_text in GENERIC_ITEM_SUMMARY_PHRASES
         ):
             counter("returns.extraction.rejected_empty_card")
-            logger.info(
-                "EMPTY CARD REJECTED: merchant=%s - no item_summary or order_number",
-                card.merchant,
-            )
+            logger.info("EMPTY CARD REJECTED: no item_summary or order_number")
             return ExtractionResult(
                 success=False,
                 filter_result=filter_result,
@@ -392,7 +379,6 @@ class ReturnableReceiptExtractor:
         counter("returns.extraction.completed")
         log_event(
             "returns.extraction.completed",
-            merchant=fields.merchant,
             confidence=fields.return_confidence.value,
             has_return_by=fields.return_by_date is not None,
         )
@@ -447,8 +433,9 @@ class ReturnableReceiptExtractor:
         cancelled: set[str] = set()
 
         for email in emails:
-            subject = (email.get("subject") or "").lower()
-            body = (email.get("body") or "").lower()
+            # The keywords use the British spelling.
+            subject = (email.get("subject") or "").lower().replace("canceled", "cancelled")
+            body = (email.get("body") or "").lower().replace("canceled", "cancelled")
 
             is_cancellation = False
 
@@ -475,11 +462,7 @@ class ReturnableReceiptExtractor:
 
             if order_numbers:
                 cancelled.update(order_numbers)
-                logger.info(
-                    "Cancellation detected: email_id=%s orders=%s",
-                    email.get("id", "unknown"),
-                    order_numbers,
-                )
+                logger.info("Cancellation detected: %d order numbers", len(order_numbers))
 
         return cancelled
 
@@ -508,11 +491,7 @@ class ReturnableReceiptExtractor:
                 and result.card.order_number in cancelled_orders
             ):
                 order_num = result.card.order_number
-                logger.info(
-                    "Suppressing card for cancelled order: order=%s merchant=%s",
-                    order_num,
-                    result.card.merchant,
-                )
+                logger.info("Suppressing the card of a cancelled order")
                 counter("returns.extraction.suppressed_cancelled")
                 suppressed.append(
                     ExtractionResult.rejected_at_cancellation_check(result, order_num)
@@ -531,9 +510,13 @@ class ReturnableReceiptExtractor:
         ExtractionResult rather than propagating it. Extracted from the
         former inline loop body in process_email_batch() so it can be
         submitted to a thread pool, one call per email.
+
+        Stamps the email's ID on every outcome: later batch steps reorder and
+        merge results, so position alone can't tell the client which email a
+        result belongs to.
         """
         try:
-            return self.extract_from_email(
+            result = self.extract_from_email(
                 user_id=user_id,
                 email_id=email["id"],
                 from_address=email.get("from", ""),
@@ -543,13 +526,17 @@ class ReturnableReceiptExtractor:
                 body_html=email.get("body_html"),
             )
         except Exception as e:
-            logger.error("Failed to process email %s: %s", email.get("id"), e)
+            logger.error("Failed to process an email: %s", describe_error(e))
+            logger.debug("Details", exc_info=True)
             counter("returns.extraction.error")
-            return ExtractionResult(
+            result = ExtractionResult(
                 success=False,
                 rejection_reason=f"error:{str(e)[:100]}",
                 stage_reached=ExtractionStage.ERROR,
+                retry_reason=RetryReason.ERROR,
             )
+        result.email_id = email["id"]
+        return result
 
     def process_email_batch(
         self,
@@ -610,7 +597,7 @@ class ReturnableReceiptExtractor:
             "returns.extraction.batch_complete",
             total=len(emails),
             successful=successful,
-            user_id=user_id,
+            user=redact(user_id),
         )
 
         return results
@@ -675,18 +662,14 @@ class ReturnableReceiptExtractor:
         for key_domain, key_order in groups:
             by_order.setdefault(key_order, []).append((key_domain, key_order))
 
-        for order_num, keys in by_order.items():
+        for keys in by_order.values():
             if len(keys) <= 1:
                 continue
             # Merge all groups for this order_number into the first group
             primary_key = keys[0]
             for secondary_key in keys[1:]:
                 groups[primary_key].extend(groups.pop(secondary_key))
-            logger.info(
-                "Dedup: merged %d domain variants for order %s",
-                len(keys),
-                order_num,
-            )
+            logger.info("Dedup: merged %d domain variants of one order", len(keys))
 
         # Pass 3: Merge ungrouped (no order#) into unambiguous merchant groups
         # Build domain -> group keys mapping
@@ -724,11 +707,7 @@ class ReturnableReceiptExtractor:
             if len(candidates) == 1:
                 # Unambiguous: exactly one no-order# card for this merchant group
                 groups[target_key].append(candidates[0])
-                logger.info(
-                    "Dedup: merged no-order# card into %s/%s",
-                    target_key[0],
-                    target_key[1],
-                )
+                logger.info("Dedup: merged a no-order# card into an order")
             else:
                 # Multiple no-order# cards for the same merchant.
                 # If all candidates share the same product (items overlap pairwise),
@@ -744,24 +723,20 @@ class ReturnableReceiptExtractor:
                 if all_same_product:
                     groups[target_key].extend(candidates)
                     logger.info(
-                        "Dedup: merged %d same-product no-order# cards into %s/%s",
+                        "Dedup: merged %d same-product no-order# cards into an order",
                         len(candidates),
-                        target_key[0],
-                        target_key[1],
                     )
                 else:
                     # Truly ambiguous: different products, keep separate
                     logger.info(
-                        "Dedup: skipped merging %d ambiguous no-order# cards for %s",
-                        len(candidates),
-                        target_key[0],
+                        "Dedup: skipped merging %d ambiguous no-order# cards", len(candidates)
                     )
                     still_ungrouped.extend(candidates)
 
         # Merge each group into a single result
         deduped: list[ExtractionResult] = []
 
-        for key, group in groups.items():
+        for group in groups.values():
             if len(group) == 1:
                 deduped.append(group[0])
                 continue
@@ -810,18 +785,9 @@ class ReturnableReceiptExtractor:
                     days = rule.get("days", PIPELINE_DEFAULT_RETURN_DAYS)
                     card.return_by_date = card.delivery_date + timedelta(days=days)
                     card.confidence = ReturnConfidence.ESTIMATED
-                    logger.info(
-                        "Dedup: recomputed return_by from sibling delivery_date for %s/%s",
-                        key[0],
-                        key[1],
-                    )
+                    logger.info("Dedup: recomputed return_by from sibling delivery_date")
 
-            logger.info(
-                "Dedup: merged %d cards for %s/%s",
-                len(group),
-                key[0],
-                key[1],
-            )
+            logger.info("Dedup: merged %d cards of one order", len(group))
             deduped.append(winner)
 
         return non_successful + deduped + still_ungrouped

@@ -9,12 +9,15 @@ Tests the full flow:
 Run with: RECLAIM_USE_LLM=false pytest tests/integration/test_extraction_pipeline.py -v
 """
 
+import json
+import re
 import threading
 import time
 from datetime import datetime
 
 import pytest
 
+from reclaim.llm.prompts import load_prompt
 from reclaim.returns.extractor import ExtractionResult, ExtractionStage, ReturnableReceiptExtractor
 from reclaim.returns.field_extractor import ReturnFieldExtractor
 from reclaim.returns.filters import FilterResult, MerchantDomainFilter
@@ -350,6 +353,17 @@ class TestReturnFieldExtractor:
         assert fields.item_summary == "Purchase"
         assert "some of the items" not in fields.item_summary.lower()
 
+    def test_answer_without_a_product_name_keeps_everything_else(self, extractor):
+        """The prompt allows null here, and shows it in an example."""
+        examples = re.findall(
+            r'^\{"merchant_name".*\}$', load_prompt("extractor", "system_instruction"), re.MULTILINE
+        )
+        without_name = [e for e in examples if json.loads(e)["item_summary"] is None]
+        assert without_name, "the prompt no longer has such an example"
+
+        for example in without_name:
+            assert extractor._parse_llm_response(example) == json.loads(example)
+
     def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
         """Sanity check: when the LLM finds a real product name, it must
         still pass straight through -- only the null/generic-text cases
@@ -577,6 +591,18 @@ class TestCancellationDetection:
     def extractor(self):
         return ReturnableReceiptExtractor()
 
+    @pytest.mark.parametrize(
+        ("subject", "body"),
+        [
+            ("Your order has been canceled", "Order 112-9862455-9195428"),
+            ("About your order", "Order 112-9862455-9195428 has been canceled."),
+        ],
+    )
+    def test_detects_the_american_spelling(self, extractor, subject, body):
+        emails = [{"id": "msg_cancel_us", "subject": subject, "body": body}]
+
+        assert extractor._detect_cancelled_orders(emails) == {"112-9862455-9195428"}
+
     def test_detect_cancellation_in_subject(self, extractor):
         """Emails with cancellation keywords in subject should be detected."""
         emails = [
@@ -733,11 +759,13 @@ class TestCancellationDetection:
         """Test the ExtractionResult.rejected_at_cancellation_check factory."""
         original = ExtractionResult(
             success=True,
+            email_id="msg-1",
             card=None,
             stage_reached="complete",
             rejection_reason=None,
         )
         result = ExtractionResult.rejected_at_cancellation_check(original, "112-1234567-8901234")
+        assert result.email_id == "msg-1"
         assert not result.success
         assert result.stage_reached == "cancellation_check"
         assert result.rejection_reason == "cancelled_order:112-1234567-8901234"

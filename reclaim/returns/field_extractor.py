@@ -28,11 +28,11 @@ from reclaim.config import (
     PIPELINE_ORDER_NUM_MIN_LEN,
 )
 from reclaim.llm.prompts import load_prompt
-from reclaim.observability.logging import get_logger
+from reclaim.observability.logging import describe_error, get_logger
 from reclaim.observability.telemetry import counter, log_event
 from reclaim.returns.models import ReturnConfidence
 from reclaim.returns.types import ExtractedFields
-from reclaim.utils.redaction import redact_pii, redact_subject
+from reclaim.utils.redaction import redact_pii
 
 logger = get_logger(__name__)
 
@@ -48,8 +48,8 @@ def _use_llm() -> bool:
 class LLMExtractionSchema(BaseModel):
     """Schema for LLM extraction response."""
 
-    merchant_name: str = PydanticField(description="Merchant/retailer name")
-    item_summary: str = PydanticField(description="Brief description of items purchased")
+    merchant_name: str | None = PydanticField(description="Merchant/retailer name")
+    item_summary: str | None = PydanticField(description="Brief description of items purchased")
     order_number: str | None = PydanticField(default=None, description="Order/confirmation number")
     amount: float | None = PydanticField(default=None, description="Total purchase amount")
     currency: str = PydanticField(default="USD", description="Currency code")
@@ -272,6 +272,10 @@ class ReturnFieldExtractor:
         Returns:
             ExtractedFields with all available data
 
+        Raises:
+            Exception: If the LLM call fails or its answer can't be used. Going
+                on without it would give an order that never gets a deadline.
+
         Side Effects:
             - Calls Gemini API if USE_LLM is true
             - Logs extraction events
@@ -285,9 +289,9 @@ class ReturnFieldExtractor:
                 llm_fields = self._extract_with_llm(from_address, subject, body, received_at)
                 counter("returns.extractor.llm_success")
             except Exception as e:
-                logger.warning("LLM extraction failed, using rules only: %s", e)
+                logger.warning("LLM extraction failed: %s", e)
                 counter("returns.extractor.llm_error")
-                llm_fields = {}
+                raise
         else:
             llm_fields = {}
             counter("returns.extractor.llm_disabled")
@@ -308,8 +312,8 @@ class ReturnFieldExtractor:
             # specific product name -- trust that over a heuristic guess.
             item_summary = "Purchase"
         else:
-            # LLM never ran (disabled or errored) -- the heuristic fallback
-            # is the best signal available.
+            # LLM never ran (disabled) -- the heuristic fallback is the best
+            # signal available.
             item_summary = self._extract_item_summary(subject, body)
 
         # Safety net regardless of which path produced it: never let known
@@ -367,7 +371,6 @@ class ReturnFieldExtractor:
 
         log_event(
             "returns.extractor.complete",
-            merchant=merchant,
             has_return_by=return_by_date is not None,
             confidence=return_confidence.value,
             method=result.extraction_method,
@@ -413,15 +416,11 @@ class ReturnFieldExtractor:
         """Extract fields using LLM."""
         body_truncated = body[:PIPELINE_BODY_TRUNCATION] if body else ""
 
-        # LOG: What we're sending to LLM (for validation)
-        # SEC-016: Redact PII from logging
         logger.info(
-            "LLM extraction input: subject=%s, body_length=%d, truncated_length=%d",
-            redact_subject(subject),
+            "LLM extraction input: body_length=%d, truncated_length=%d",
             len(body) if body else 0,
             len(body_truncated),
         )
-        # NOTE: Body content not logged to prevent PII exposure
 
         # Privacy: Redact PII from body before sending to Gemini
         body_redacted = redact_pii(body_truncated, max_length=PIPELINE_BODY_TRUNCATION)
@@ -448,10 +447,10 @@ class ReturnFieldExtractor:
 
         # LOG: What LLM returned (for validation)
         logger.info(
-            "LLM extraction output: return_window_days=%s, has_quote=%s, explicit_return_by=%s",
+            "LLM extraction output: return_window_days=%s, has_quote=%s, has_return_by=%s",
             result.get("return_window_days"),
             bool(result.get("return_policy_quote")),
-            result.get("explicit_return_by"),
+            bool(result.get("explicit_return_by")),
         )
         quote = result.get("return_policy_quote")
         if quote:
@@ -477,9 +476,9 @@ class ReturnFieldExtractor:
             validated = LLMExtractionSchema.model_validate(data)
             return validated.model_dump()
 
-        except (json.JSONDecodeError, Exception) as e:
-            logger.warning("Failed to parse LLM extraction response: %s", e)
-            return {}
+        except Exception as e:
+            # Not the original error: its message can quote the email.
+            raise ValueError(f"unusable answer ({describe_error(e)})") from None
 
     @staticmethod
     def _validate_date_against_email(
@@ -493,12 +492,7 @@ class ReturnFieldExtractor:
         r = received_at.replace(tzinfo=None) if received_at.tzinfo else received_at
         delta_days = abs((d - r).days)
         if delta_days > PIPELINE_DATE_WINDOW_DAYS:
-            logger.warning(
-                "Rejecting extracted date %s: %d days from email received %s",
-                date.isoformat(),
-                delta_days,
-                received_at.isoformat(),
-            )
+            logger.warning("Rejecting an extracted date %d days from the email's", delta_days)
             return None
         return date
 

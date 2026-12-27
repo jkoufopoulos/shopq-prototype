@@ -165,12 +165,10 @@ async function decryptSensitiveFields(obj, sensitiveFields) {
     if (result[`${field}_encrypted`] && result[field]) {
       try {
         const decrypted = await decryptValue(result[field]);
-        // Try to parse as JSON, otherwise keep as string
-        try {
-          result[field] = JSON.parse(decrypted);
-        } catch {
-          result[field] = decrypted;
-        }
+        // Everything but the amount is text and must stay text, even when it
+        // looks like a number: "3412345678" is an order number, and a long
+        // tracking number would be rounded.
+        result[field] = field === 'amount' ? Number(decrypted) : decrypted;
         delete result[`${field}_encrypted`];
       } catch (error) {
         console.warn(CRYPTO_LOG_PREFIX, `Failed to decrypt field ${field}:`, error);

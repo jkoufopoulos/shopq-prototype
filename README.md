@@ -1,184 +1,54 @@
 # Reclaim
 
-**Track return windows on your online purchases. Never miss a return deadline again.**
+A Chrome extension that finds your online orders in Gmail, tracks when each return window closes, and reminds you before it does.
 
-Reclaim is a Chrome extension that lives in your Gmail sidebar. It automatically detects purchases from your emails, calculates return deadlines, and alerts you before windows close.
+It is free and still being tested. It is not in the Chrome Web Store yet.
 
----
+## How it works
 
-## Features
+1. The extension searches Gmail for emails that Gmail lists under Purchases.
+2. It sends them to a small server, which uses Google's Gemini AI to pick out the store, the items, the dates and the return policy.
+3. If an email states a return date, Reclaim uses it. If not, it estimates one from the store's usual return window in [`config/merchant_rules.yaml`](config/merchant_rules.yaml), or from 30 days if the store isn't listed there.
+4. Your orders are saved in your browser and shown in a sidebar in Gmail. While Chrome is open, you get a reminder 7, 3 and 1 days before a window closes.
 
-- **Automatic Detection** — Scans Gmail for order confirmations, shipping updates, and delivery notifications
-- **Smart Deadline Calculation** — Uses delivery dates when available, falls back to purchase date + merchant policy
-- **Expiring Alerts** — Red notification badge when returns are expiring soon
-- **Inline Date Editing** — Manually adjust return dates with a date picker
-- **Uber Direct Integration** — Schedule a pickup to return items without leaving home
-- **Privacy-First** — All email processing happens locally in your browser
+The server keeps no emails and no orders. The [privacy policy](https://jkoufopoulos.github.io/shopq-prototype/privacy.html) lists everything that is sent and to whom.
 
----
+Deadlines can be wrong. Reclaim doesn't know about holiday extensions, or about items with a shorter window, such as electronics. Check the store's own policy before you rely on a date.
 
-## How It Works
+## Run your own copy
 
-```
-Gmail Emails
-     │
-     ▼
-┌─────────────────────────────────────────────────┐
-│  Chrome Extension (runs locally)                │
-│                                                 │
-│  1. Filter    - Skip newsletters, promos, etc.  │
-│  2. Classify  - Is this a returnable purchase?  │
-│  3. Extract   - Merchant, items, dates, order # │
-│  4. Calculate - Return deadline from policy     │
-└─────────────────────────────────────────────────┘
-     │
-     ▼
-Gmail Sidebar showing your returns with deadlines
-```
+Google sign-in is tied to the ID of one extension, so your copy needs its own Google Cloud project and its own server.
 
-### Deadline Calculation Priority
-
-1. **Actual delivery date** (from delivery confirmation email)
-2. **Estimated delivery date** (from order/shipping email)
-3. **Ship date** (from shipping notification)
-4. **Purchase date** (from order confirmation)
-
-Plus merchant-specific return window (default: 30 days).
-
----
-
-## Installation
-
-### For Users
-
-1. Clone this repo:
+1. **Extension.** Build it, then open `chrome://extensions`, turn on Developer mode, choose *Load unpacked* and select the `extension` folder. Note the ID that Chrome shows.
    ```bash
-   git clone https://github.com/jkoufopoulos/shopq-prototype.git
-   cd shopq-prototype/extension
-   npm install
-   npm run build
+   cd extension && npm install && npm run build
    ```
-
-2. Load in Chrome:
-   - Go to `chrome://extensions`
-   - Enable "Developer mode" (top right)
-   - Click "Load unpacked"
-   - Select the `extension` folder
-
-3. Open Gmail — you'll see the Reclaim icon in the sidebar
-
-### OAuth Setup
-
-The extension needs Gmail read access. Currently in testing mode, so:
-- Contact the developer to add your Gmail to the test users list
-- Or set up your own OAuth credentials in Google Cloud Console
-
-### Backend (Already Hosted)
-
-The backend is already deployed — you don't need to run it yourself.
-
-The extension automatically connects to the hosted API for:
-- **Uber Direct pickup scheduling** — Book a driver to pick up your return
-- **LLM enrichment** — Fallback AI extraction for tricky emails
-
-All core features (email scanning, deadline tracking, alerts) work locally without the backend.
-
----
-
-## Project Structure
-
-```
-shopq-prototype/
-├── extension/                 # Chrome Extension (Manifest V3)
-│   ├── background.js          # Service worker
-│   ├── src/content.js         # Gmail page integration
-│   ├── returns-sidebar-inner.js  # Sidebar UI
-│   ├── modules/
-│   │   ├── pipeline/          # Email processing stages
-│   │   │   ├── filter.js      # Domain filtering
-│   │   │   ├── classifier.js  # Purchase detection
-│   │   │   ├── extractor.js   # Field extraction
-│   │   │   └── lifecycle.js   # Deadline calculation
-│   │   ├── storage/           # Local storage schema
-│   │   └── gmail/             # Gmail API + OAuth
-│   └── dist/                  # Built bundles
-│
-├── reclaim/                   # Python backend (already hosted, for contributors)
-│   ├── api/                   # FastAPI routes
-│   ├── delivery/              # Uber Direct integration
-│   └── returns/               # LLM-based extraction
-│
-└── config/
-    └── merchant_rules.yaml    # Return policies by domain
-```
-
----
-
-## Configuration
-
-### Merchant Rules
-
-Return window policies in `config/merchant_rules.yaml`:
-
-```yaml
-amazon.com:
-  return_window_days: 30
-  anchor: delivery
-
-target.com:
-  return_window_days: 90
-  anchor: purchase
-
-_default:
-  return_window_days: 30
-  anchor: delivery
-```
-
----
+2. **Google sign-in.** In your Google Cloud project, turn on the Gmail API and create an OAuth client of type *Chrome Extension* for that ID. Put its client ID under `oauth2` in `extension/manifest.json`.
+3. **Server.** Fill in `.env`, then start it:
+   ```bash
+   cp .env.example .env
+   uv sync
+   uv run uvicorn reclaim.api.app:app --reload
+   ```
+4. **Connect them.** Put your server's address in `API_BASE_URL` in `extension/modules/shared/config.js`, and in `host_permissions` and `connect-src` in `extension/manifest.json`.
 
 ## Development
 
 ```bash
-# Extension
-cd extension
-npm install
-npm run watch    # Build with hot reload
+make ci                                # server: lint, types and tests
+cd extension && npm test               # extension
+cd extension && npm run test:e2e       # extension in a real browser
+cd extension && npm run package        # zip for the Chrome Web Store
+./deploy.sh                            # server to Google Cloud Run
 ```
 
-### Running Backend Locally (Contributors Only)
-
-The backend is already hosted. Only run locally if you're contributing to backend code:
-
-```bash
-uv sync
-uv run uvicorn reclaim.api.app:app --reload
-```
-
-### Testing
-
-```bash
-# Extension tests
-cd extension && npm test
-
-# Backend tests
-PYTHONPATH=. RECLAIM_USE_LLM=false uv run pytest reclaim/tests/ -v
-```
-
----
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Extension | Chrome Manifest V3, InboxSDK |
-| Frontend | Vanilla JS, CSS |
-| Backend | Python, FastAPI |
-| AI | Google Gemini (via Vertex AI) |
-| Database | SQLite (local + Cloud Run) |
-| Delivery | Uber Direct API |
-
----
+| Folder | Contents |
+|---|---|
+| `extension/` | Chrome extension (Manifest V3, InboxSDK) |
+| `reclaim/` | Server (Python, FastAPI, Gemini). It has no database. |
+| `config/` | Return windows by store |
+| `docs/` | Website and privacy policy |
 
 ## License
 
-MIT License — see [LICENSE](LICENSE)
+[MIT](LICENSE)

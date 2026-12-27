@@ -16,7 +16,7 @@ Everything needed before uploading to the Chrome Web Store.
 - [x] Message sender validation (`isTrustedSender()`)
 - [x] Rate limiting on message handlers
 - [x] In-sidebar onboarding wizard on first install (see `returns-sidebar-inner.js`)
-- [x] Privacy policy in repo (`PRIVACY_POLICY.md`) and hosted (`docs/index.html`)
+- [ ] Privacy policy (`docs/privacy.html`) is online
 
 ---
 
@@ -59,12 +59,12 @@ Everything needed before uploading to the Chrome Web Store.
 ## Store Listing Assets (required)
 
 - [ ] **Short description** (up to 132 chars)
-  > Tracks return deadlines on your online purchases so you never miss a return window.
+  > Finds your online orders in Gmail, tracks when each return window closes, and reminds you before it does.
 
 - [ ] **Detailed description** (up to 4000 chars)
   - What it does (scan Gmail for purchases, extract deadlines, track returns)
   - How it works (3 bullets: scan, extract, track)
-  - Privacy highlights (local storage, PII redaction, no data retention)
+  - Privacy: say that purchase emails go to our server and to Gemini, and that orders are saved only in the browser
   - Adapt from `README.md`
 
 - [ ] **Screenshots** (1280x800 or 640x400, PNG or JPG, 2-5 images)
@@ -86,17 +86,20 @@ Everything needed before uploading to the Chrome Web Store.
 ## Privacy & Compliance
 
 - [ ] **Privacy policy URL** — publicly accessible
-  - GitHub Pages: verify `docs/index.html` is deployed and reachable
-  - URL to enter in CWS dashboard: `https://<your-github-pages-url>/`
+  - Turn on GitHub Pages (Settings → Pages → branch `main`, folder `/docs`), then open the page
+  - URL to enter in the CWS dashboard: `https://jkoufopoulos.github.io/shopq-prototype/privacy.html`
 
 - [ ] **CWS Privacy Practices form** — declare what data you access:
   | Data Type | Collected? | Usage |
   |---|---|---|
-  | Email content | Yes (read-only) | Scanned for purchase info, not stored server-side |
-  | Authentication info | Yes | Google OAuth for Gmail access |
-  | Personal info | No | PII redacted before AI processing |
-  | Web history | No | Only Gmail, not browsing history |
-  | Financial info | Partially | Order amounts extracted, stored locally only |
+  | Personal communications | Yes (read-only) | Purchase emails go to our server and to Gemini, only to find orders and deadlines |
+  | Personally identifiable info | Yes | Google account ID, name and picture. InboxSDK sends its maker, Streak, a hash of the Gmail address |
+  | Location | Yes | IP address, in our server logs |
+  | Health info | Yes | Order emails can name health products, such as a pharmacy order |
+  | Authentication info | Yes | Google OAuth token, sent to our server to prove who is asking |
+  | Financial info | Yes | Order amounts, saved in the browser only |
+  | User activity | Yes | InboxSDK reports to Streak which Gmail features are used |
+  | Web history | No | Only Gmail |
 
 - [ ] **Single purpose description** — CWS requires a clear single purpose:
   > "Track return windows on online purchases detected in Gmail"
@@ -106,14 +109,12 @@ Everything needed before uploading to the Chrome Web Store.
   |---|---|
   | `identity` | OAuth authentication with Google to read Gmail |
   | `storage` | Store return card data locally in the browser |
-  | `tabs` | Detect when Gmail is open to trigger scans |
   | `scripting` | Inject content script for InboxSDK sidebar |
   | `notifications` | Alert users about expiring return deadlines |
   | `alarms` | Schedule periodic background scans |
   | Host: `mail.google.com` | Read purchase emails from Gmail |
   | Host: `googleapis.com` | Gmail API and OAuth token endpoints |
   | Host: `reclaim-api-...` | Backend API for AI extraction |
-  | Host: `inboxsdk.com` | InboxSDK library for Gmail sidebar |
 
 ---
 
@@ -121,17 +122,7 @@ Everything needed before uploading to the Chrome Web Store.
 
 ```bash
 cd extension
-npm run build
-# Create the zip for upload (exclude dev files)
-zip -r ../reclaim-extension.zip . \
-  -x "node_modules/*" \
-  -x "src/*" \
-  -x ".gitignore" \
-  -x "package.json" \
-  -x "package-lock.json" \
-  -x "webpack.config.js" \
-  -x "eslint.config.mjs" \
-  -x "tests/*"
+npm run package    # builds, then writes extension/reclaim-extension.zip
 ```
 
 - [ ] Verify zip contains: `manifest.json`, `background.js`, `popup.html`, `popup.js`, `returns-sidebar.html`, `returns-sidebar-inner.js`, `theme.css`, `theme-sync.js`, `pageWorld.js`, `styles.css`, `dist/`, `icons/`, `modules/`

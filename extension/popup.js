@@ -9,19 +9,10 @@ async function updateReturnCounts() {
     const result = await chrome.runtime.sendMessage({ type: 'GET_VISIBLE_ORDERS' });
     const orders = result.orders || [];
 
-    // Derive expiring count: orders with return_by_date within threshold
-    const now = new Date();
-    const sevenDaysMs = CONFIG.EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
-    let expiringCount = 0;
-
-    for (const order of orders) {
-      if (!order.return_by_date) continue;
-      const deadline = new Date(order.return_by_date);
-      const diff = deadline - now;
-      if (diff >= 0 && diff <= sevenDaysMs) {
-        expiringCount++;
-      }
-    }
+    const expiringCount = orders.filter((order) => {
+      const daysLeft = getDaysUntil(order.return_by_date);
+      return daysLeft !== null && daysLeft >= 0 && daysLeft <= CONFIG.EXPIRING_SOON_DAYS;
+    }).length;
 
     document.getElementById('expiringCount').textContent = expiringCount;
     document.getElementById('activeCount').textContent = orders.length;
@@ -76,19 +67,7 @@ document.getElementById('scanEmails').addEventListener('click', async () => {
 
 // Open sidebar button - opens Gmail and focuses the sidebar
 document.getElementById('openSidebar').addEventListener('click', async () => {
-  // Find existing Gmail tab or open new one
-  const tabs = await chrome.tabs.query({ url: 'https://mail.google.com/*' });
-
-  if (tabs.length > 0) {
-    // Focus existing Gmail tab
-    await chrome.tabs.update(tabs[0].id, { active: true });
-    await chrome.windows.update(tabs[0].windowId, { focused: true });
-  } else {
-    // Open new Gmail tab
-    await chrome.tabs.create({ url: 'https://mail.google.com/' });
-  }
-
-  // Close popup
+  await openGmail();
   window.close();
 });
 

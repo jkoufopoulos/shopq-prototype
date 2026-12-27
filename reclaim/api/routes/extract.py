@@ -17,8 +17,10 @@ from pydantic import BaseModel, Field, field_validator
 
 from reclaim.api.middleware.user_auth import AuthenticatedUser, get_current_user
 from reclaim.config import API_BATCH_SIZE_MAX
-from reclaim.observability.logging import get_logger
-from reclaim.returns.types import ExtractionStage
+from reclaim.infrastructure.llm_budget import seconds_until_reset
+from reclaim.observability.logging import describe_error, get_logger
+from reclaim.returns.types import ExtractionStage, RetryReason
+from reclaim.utils.redaction import redact
 from reclaim.utils.validators import validate_email_id
 
 router = APIRouter(prefix="/api", tags=["extract"])
@@ -109,6 +111,9 @@ class ExtractResultItem(BaseModel):
     card: ExtractedCard | None = None
     rejection_reason: str | None = None
     stage_reached: str | None = None
+    # Set when the email was NOT checked and has to be sent again later. None
+    # means the answer is final and the client can mark the email as done.
+    retry_reason: RetryReason | None = None
 
 
 class ExtractStats(BaseModel):
@@ -123,9 +128,12 @@ class ExtractStats(BaseModel):
     # not genuine "not returnable" decisions. Surfaced so the extension can tell
     # a real "no purchases" result apart from an LLM outage silently dropping
     # every email (the 2026-12-20 Gemini outage looked like an empty inbox
-    # precisely because this was invisible). See returnability_classifier.py's
-    # llm_error_reject path.
+    # precisely because this was invisible).
     classifier_errors: int = 0
+    # Emails not checked because the daily AI budget is used up, and how long
+    # until it resets (None unless over_daily_limit > 0).
+    over_daily_limit: int = 0
+    daily_limit_resets_in_s: int | None = None
 
 
 class ExtractResponse(BaseModel):
@@ -174,7 +182,7 @@ async def extract_emails(
             for email in request.emails
         ]
 
-        logger.info("Extracting batch of %d emails for user %s", len(emails), user_id)
+        logger.info("Extracting batch of %d emails for user %s", len(emails), redact(user_id))
 
         extractor = ReturnableReceiptExtractor()
         loop = asyncio.get_running_loop()
@@ -195,31 +203,25 @@ async def extract_emails(
         for result in results:
             if not result.success or not result.card:
                 # Count rejection reasons
-                if result.stage_reached == ExtractionStage.FILTER:
+                if result.retry_reason == RetryReason.DAILY_LIMIT:
+                    stats.over_daily_limit += 1
+                elif result.stage_reached == ExtractionStage.FILTER:
                     stats.rejected_filter += 1
                 elif result.stage_reached == ExtractionStage.CLASSIFIER:
                     stats.rejected_classifier += 1
-                    # Distinguish a system failure (LLM call errored) from a
-                    # genuine "not returnable" decision. The classifier encodes
-                    # the former as a `llm_error_reject` reason (see
-                    # returnability_classifier.py); rejected_at_classifier
-                    # prefixes it with "classifier:".
-                    if result.rejection_reason and "llm_error_reject" in result.rejection_reason:
+                    # A failed LLM call, as opposed to a genuine "not returnable".
+                    if result.retry_reason == RetryReason.ERROR:
                         stats.classifier_errors += 1
                 else:
                     stats.rejected_empty += 1
 
-                # Get email_id from the result's card if available
-                email_id = ""
-                if result.card and result.card.source_email_ids:
-                    email_id = result.card.source_email_ids[0]
-
                 result_items.append(
                     ExtractResultItem(
-                        email_id=email_id,
+                        email_id=result.email_id,
                         success=False,
                         rejection_reason=result.rejection_reason,
                         stage_reached=result.stage_reached.value if result.stage_reached else None,
+                        retry_reason=result.retry_reason,
                     )
                 )
             else:
@@ -264,6 +266,9 @@ async def extract_emails(
                     )
                 )
 
+        if stats.over_daily_limit:
+            stats.daily_limit_resets_in_s = seconds_until_reset()
+
         logger.info(
             "Extraction complete: %d emails -> %d cards extracted",
             len(request.emails),
@@ -273,7 +278,8 @@ async def extract_emails(
         return ExtractResponse(results=result_items, stats=stats)
 
     except Exception as e:
-        logger.error("Failed to extract email batch: %s", e, exc_info=True)
+        logger.error("Failed to extract email batch: %s", describe_error(e))
+        logger.debug("Details", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to extract email batch") from e
 
 
@@ -360,7 +366,8 @@ Respond with ONLY the JSON."""
         )
 
     except Exception as e:
-        logger.error("Failed to extract policy: %s", e)
+        logger.error("Failed to extract policy: %s", describe_error(e))
+        logger.debug("Details", exc_info=True)
         return ExtractPolicyResponse()
 
 

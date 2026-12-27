@@ -2,9 +2,9 @@
 LLM Budget Tracking for Reclaim API (in-memory, stateless).
 
 SCALE-001: Tracks LLM API usage per user and globally to prevent cost overruns.
-Uses in-memory TTLCache — resets on instance restart (acceptable for abuse prevention).
+Uses in-memory counters — reset on instance restart (acceptable for abuse prevention).
 
-Budget limits:
+Budget limits (each day starts at 00:00 UTC):
 - Per user: 500 LLM calls per day
 - Global: 10,000 LLM calls per day
 
@@ -17,7 +17,9 @@ Cost estimates (Gemini Flash):
 
 from __future__ import annotations
 
+import math
 import threading
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from cachetools import TTLCache
@@ -38,17 +40,34 @@ COST_ESTIMATES = {
     "extractor": 0.0002,
 }
 
-# In-memory counters with 24-hour TTL (reset daily)
+# In-memory counters. The UTC day is part of the key, so a new day starts from
+# zero. The TTL only clears out finished days: it cannot do the daily reset,
+# because every write renews it and an active user's count would never expire.
 _DAY_SECONDS = 86400
-_user_calls: TTLCache[str, int] = TTLCache(maxsize=10000, ttl=_DAY_SECONDS)
+_user_calls: TTLCache[tuple[str, str], int] = TTLCache(maxsize=10000, ttl=_DAY_SECONDS)
 _global_counter: TTLCache[str, int] = TTLCache(maxsize=1, ttl=_DAY_SECONDS)
-_GLOBAL_KEY = "__global__"
 
 # Guards all reads/writes to the two TTLCaches above. Needed once
 # process_email_batch() calls check_budget()/record_llm_call() from
 # multiple worker threads concurrently — TTLCache.get()-then-set() is a
 # classic read-modify-write race without this.
 _lock = threading.Lock()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _utc_day() -> str:
+    """Today's date in UTC, e.g. "2026-01-31"."""
+    return _utc_now().date().isoformat()
+
+
+def seconds_until_reset() -> int:
+    """Seconds until both daily limits start again from zero (00:00 UTC)."""
+    now = _utc_now()
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return math.ceil((midnight - now).total_seconds())
 
 
 class BudgetStatus(NamedTuple):
@@ -78,9 +97,10 @@ def check_budget(
     Returns:
         BudgetStatus with current usage and whether call is allowed
     """
+    day = _utc_day()
     with _lock:
-        user_calls = _user_calls.get(user_id, 0)
-        global_calls = _global_counter.get(_GLOBAL_KEY, 0)
+        user_calls = _user_calls.get((day, user_id), 0)
+        global_calls = _global_counter.get(day, 0)
 
     if user_calls >= user_limit:
         return BudgetStatus(
@@ -123,12 +143,13 @@ def record_llm_call(
         user_id: User who made the call
         call_type: Type of call (classifier, extractor)
     """
+    day = _utc_day()
     with _lock:
         # Increment user counter
-        _user_calls[user_id] = _user_calls.get(user_id, 0) + 1
+        _user_calls[(day, user_id)] = _user_calls.get((day, user_id), 0) + 1
 
         # Increment global counter
-        _global_counter[_GLOBAL_KEY] = _global_counter.get(_GLOBAL_KEY, 0) + 1
+        _global_counter[day] = _global_counter.get(day, 0) + 1
 
     counter(f"llm.budget.call.{call_type}")
     logger.debug("Recorded LLM call: user=%s, type=%s", user_id, call_type)

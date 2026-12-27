@@ -45,6 +45,7 @@ importScripts(
   // Sync: Scanner & Refresh
   'modules/sync/scanner.js',
   'modules/sync/refresh.js',
+  'modules/sync/reminders.js',
   // Enrichment: On-demand LLM extraction
   'modules/enrichment/evidence.js',
   'modules/enrichment/policy.js',
@@ -77,6 +78,8 @@ let pipelineResetComplete = storageReady;
 
 // Initialize refresh system (sets up tab listeners and periodic alarm)
 initializeRefreshSystem();
+
+initializeReminders();
 
 /**
  * SEC-017: Message rate limiting to prevent DoS attacks via message flooding.
@@ -274,16 +277,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (error) {
           sendResponse({ success: false, error: error.message });
         }
-      }
-      else if (message.type === 'SHOW_NOTIFICATION') {
-        chrome.notifications.create({
-          type: 'basic',
-          iconUrl: 'icons/icon48.png',
-          title: message.title || 'Reclaim',
-          message: message.message,
-          priority: 2
-        });
-        sendResponse({ success: true });
       }
       // Storage operations for sidebar
       else if (message.type === 'GET_ALL_ORDERS') {

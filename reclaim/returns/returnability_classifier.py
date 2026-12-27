@@ -20,9 +20,8 @@ from pydantic import BaseModel, Field
 
 from reclaim.infrastructure.settings import GEMINI_MODEL
 from reclaim.llm.prompts import load_prompt
-from reclaim.observability.logging import get_logger
+from reclaim.observability.logging import describe_error, get_logger
 from reclaim.observability.telemetry import counter, log_event
-from reclaim.utils.redaction import redact_subject
 
 logger = get_logger(__name__)
 
@@ -56,15 +55,19 @@ class ReturnabilityResult:
     confidence: float  # 0.0-1.0
     reason: str  # Brief explanation
     receipt_type: ReceiptType
+    failed: bool = False  # The LLM call failed, so is_returnable is not a real answer
 
     @classmethod
-    def not_returnable(cls, reason: str, receipt_type: ReceiptType) -> ReturnabilityResult:
+    def not_returnable(
+        cls, reason: str, receipt_type: ReceiptType, failed: bool = False
+    ) -> ReturnabilityResult:
         """Factory for non-returnable result."""
         return cls(
             is_returnable=False,
             confidence=0.9,
             reason=reason,
             receipt_type=receipt_type,
+            failed=failed,
         )
 
     @classmethod
@@ -200,10 +203,7 @@ class ReturnabilityClassifier:
 
         try:
             # Call LLM with retry and timeout (CODE-003, CODE-004)
-            # SEC-016: Redact PII from logging
-            logger.info(
-                "LLM CLASSIFIER: Calling %s for subject='%s'", GEMINI_MODEL, redact_subject(subject)
-            )
+            logger.info("LLM CLASSIFIER: Calling %s", GEMINI_MODEL)
             response_text = self._call_llm_with_retry(
                 prompt,
                 system_instruction=load_prompt("classifier", "system_instruction"),
@@ -214,12 +214,7 @@ class ReturnabilityClassifier:
             result = self._parse_response(response_text)
 
             counter("returns.classifier.success")
-            logger.info(
-                "LLM CLASSIFIER RESULT: is_returnable=%s, type=%s, reason='%s'",
-                result.is_returnable,
-                result.receipt_type.value,
-                result.reason,
-            )
+            logger.debug("LLM CLASSIFIER RESULT: reason='%s'", result.reason)
             log_event(
                 "returns.classifier.result",
                 is_returnable=result.is_returnable,
@@ -236,10 +231,12 @@ class ReturnabilityClassifier:
             log_event("returns.classifier.error", error=str(e), model=GEMINI_MODEL)
 
             # REJECT on LLM failure - don't let unclassified emails through
-            # This prevents garbage from polluting the list when LLM is broken
+            # This prevents garbage from polluting the list when LLM is broken.
+            # failed=True tells the client to send the email again later.
             return ReturnabilityResult.not_returnable(
                 reason=f"llm_error_reject: {str(e)[:50]}",
                 receipt_type=ReceiptType.UNKNOWN,
+                failed=True,
             )
 
     def _build_prompt(self, from_address: str, subject: str, snippet: str) -> str:
@@ -297,7 +294,7 @@ class ReturnabilityClassifier:
             )
 
         except (json.JSONDecodeError, ValueError) as e:
-            logger.warning("Failed to parse returnability response: %s", e)
+            logger.warning("Failed to parse returnability response: %s", describe_error(e))
             counter("returns.classifier.parse_error")
 
             # Fallback: try to extract boolean from text

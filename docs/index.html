@@ -30,8 +30,7 @@
       <ul class="nav__links">
         <li><a href="#how-it-works">How It Works</a></li>
         <li><a href="privacy.html">Privacy</a></li>
-        <!-- Replace # with your actual waitlist form URL -->
-        <li><a href="#waitlist" class="nav__cta">Join the Waitlist</a></li>
+        <li><a href="https://github.com/jkoufopoulos/shopq-prototype" class="nav__cta">GitHub</a></li>
       </ul>
     </div>
   </nav>
@@ -40,16 +39,9 @@
   <section class="hero">
     <div class="container">
       <h1><span class="hero__gradient-text">The return window is closing</span></h1>
-      <p class="hero__subtitle">If you shop online regularly, you've already lost money to a return you didn't make in time. Reclaim lives in your Gmail and tracks every return deadline &mdash; counting down to the day each window closes.</p>
+      <p class="hero__subtitle">If you shop online regularly, you've probably lost money to a return you didn't make in time. Reclaim finds your orders in Gmail, tracks when each return window closes, and reminds you before it does.</p>
       <div class="hero__cta-row">
-        <!-- Replace # with your actual waitlist form URL -->
-        <a href="#waitlist" class="btn btn--primary btn--large">Join the Waitlist</a>
-        <a href="#how-it-works" class="btn btn--ghost btn--large">See how it works</a>
-      </div>
-
-      <!-- Replace VIDEO_ID with your YouTube video ID -->
-      <div class="hero__video">
-        <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="Reclaim demo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+        <a href="#how-it-works" class="btn btn--primary btn--large">See how it works</a>
       </div>
     </div>
   </section>
@@ -58,23 +50,23 @@
   <section id="how-it-works" class="section section--alt animate-on-scroll">
     <div class="container text-center">
       <span class="badge">How It Works</span>
-      <h2 style="margin-top: 12px;">Install once. Returns tracked forever.</h2>
+      <h2 style="margin-top: 12px;">Your return deadlines, inside Gmail</h2>
 
       <div class="steps">
         <div class="step">
           <div class="step__number">1</div>
           <h3>Connect your Gmail</h3>
-          <p>Reclaim finds order confirmations and shipping emails. Only purchase-related messages &mdash; nothing else.</p>
+          <p>Reclaim reads the emails Gmail lists under Purchases, plus cancellations. It can't send, change or delete anything.</p>
         </div>
         <div class="step">
           <div class="step__number">2</div>
           <h3>AI extracts the details</h3>
-          <p>Gemini AI pulls out the merchant, items, order date, and return policy from each email automatically.</p>
+          <p>Google's Gemini AI picks out the store, the items, the dates and the return policy from each purchase email.</p>
         </div>
         <div class="step">
           <div class="step__number">3</div>
           <h3>Watch the countdown</h3>
-          <p>A sidebar in Gmail shows live return deadlines. You'll see them every time you open your inbox.</p>
+          <p>A sidebar in Gmail lists your return deadlines. While Chrome is open, it reminds you 7, 3 and 1 days before one passes.</p>
         </div>
       </div>
     </div>
@@ -99,7 +91,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path d="M12 6v6l4 2"/></svg>
           </div>
           <h3>Knows retailer policies</h3>
-          <p>Amazon gives you 30 days. Nordstrom gives you 40. Target gives you 90. Reclaim looks up return windows automatically &mdash; even when the email doesn't mention one.</p>
+          <p>Amazon usually gives you 30 days, Target 90. When an email doesn't mention a deadline, Reclaim estimates it from the store's usual return window. If it doesn't know the store, it assumes 30 days.</p>
         </div>
 
         <div class="card">
@@ -121,24 +113,24 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </div>
         <div class="privacy-highlight__content">
-          <h2>Your data stays on your device</h2>
-          <p>Order details live in Chrome's local storage on your machine. When Reclaim processes an email, the content passes through our server to Gemini AI and the result comes right back &mdash; nothing is stored, nothing is logged, nothing is sold.</p>
+          <h2>Your orders stay in your browser</h2>
+          <p>To find your orders, Reclaim sends purchase emails to our server and to Google's Gemini AI. The result comes back to your browser and is saved only there.</p>
           <ul class="privacy-highlight__list">
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              All data stored locally in Chrome
+              Our server keeps no emails and no orders
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              Server processing is completely transient
+              Your emails are never used to train AI
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              No ads, no tracking, no data monetization
+              No ads, and we never sell your data
             </li>
             <li>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              Delete everything with one click
+              Remove the extension, and your orders are gone
             </li>
           </ul>
           <a href="privacy.html" class="btn btn--primary">Read the full privacy policy</a>
@@ -148,12 +140,11 @@
   </section>
 
   <!-- ===== CTA ===== -->
-  <section id="waitlist" class="cta-banner">
+  <section class="cta-banner">
     <div class="container">
-      <h2>Get notified when Reclaim launches</h2>
-      <p>Free Chrome extension. No account required.</p>
-      <!-- Replace # with your actual waitlist form URL -->
-      <a href="#" class="btn btn--primary btn--large">Join the Waitlist</a>
+      <h2>Not in the Chrome Web Store yet</h2>
+      <p>Reclaim is free and still being tested. Its code is public.</p>
+      <a href="https://github.com/jkoufopoulos/shopq-prototype" class="btn btn--primary btn--large">See it on GitHub</a>
     </div>
   </section>
 

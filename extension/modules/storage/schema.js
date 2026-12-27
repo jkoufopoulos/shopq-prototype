@@ -89,6 +89,15 @@
  */
 
 /**
+ * An email a scan found but could not check.
+ *
+ * @typedef {Object} RetryEntry
+ * @property {number} attempts - How often checking it has failed
+ * @property {number} retry_at - Epoch ms before which it is left alone
+ * @property {true} [local_only] - Read it in the browser only, never upload it
+ */
+
+/**
  * Complete storage schema for chrome.storage.local
  *
  * @typedef {Object} StorageSchema
@@ -99,6 +108,8 @@
  * @property {string[]} processed_email_ids - Set of processed email IDs
  * @property {number} last_scan_epoch_ms - Last scan timestamp
  * @property {number} last_scan_internal_date_ms - Last processed email date
+ * @property {Object<string, RetryEntry>} retry_queue - email_id -> when to try it again
+ * @property {number} scan_paused_until_ms - Automatic scans wait until this time (0 = not paused)
  * @property {Object<string, LLMExtraction>} [template_cache] - Template hash -> extraction
  */
 
@@ -121,6 +132,13 @@ const STORAGE_KEYS = {
   // Whether the initial full-history backfill has reached the end of its
   // window without being capped — gates which scan window triggerScan() uses.
   BACKFILL_COMPLETE: 'backfill_complete',
+  // Emails that could not be checked yet. The date cursor may move past them,
+  // so this is the only record that they still need an answer.
+  RETRY_QUEUE: 'retry_queue',
+  // Set when the backend can't check any email (daily limit reached, outage).
+  SCAN_PAUSED_UNTIL_MS: 'scan_paused_until_ms',
+  // The last reminder sent for each order that is due soon.
+  SENT_REMINDERS: 'sent_reminders',
 };
 
 // Order status values

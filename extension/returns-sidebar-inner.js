@@ -34,10 +34,12 @@ window.ReclaimSidebar = {
     returnedAccordionOpen: false,
     isEditingDate: false,
     pendingScanToast: null, // deferred toast data from scan complete (shown after orders load)
+    scanNotice: null, // set while the last scan left emails unchecked, see describeIncompleteScan()
     largeInboxNoticeActive: false, // true while the big ticking-timer notice (not just the footer bar) is showing
     // Onboarding
     onboardingCompleted: true, // assume true; flipped to false after async storage check
     onboardingWizardStep: 0,   // 0=inactive, 1-4=wizard steps
+    wizardPending: false,      // first scan is over: start the wizard once the orders are on screen
   },
   timers: {
     dateRefreshInterval: null,
@@ -226,31 +228,26 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-/**
- * Format a date for display
- */
-function formatDate(dateStr) {
-  if (!dateStr) return 'Unknown';
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffDays = Math.ceil((date - now) / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 0) return 'Expired';
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays <= ReclaimSidebar.config.EXPIRING_SOON_DAYS) return `${diffDays} days`;
-
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
+// getDaysUntil() and parseCalendarDate() are provided by modules/shared/utils.js
 
 /**
- * Get days until return deadline
+ * What to tell the user if a scan could not check every email. Without this, a
+ * short or empty list reads as "that's everything".
+ *
+ * @param {Object} stats - see scanPurchases() in scanner.js
+ * @returns {string|null} null if every email was checked
  */
-function getDaysUntil(dateStr) {
-  if (!dateStr) return null;
-  const date = new Date(dateStr);
-  const now = new Date();
-  return Math.ceil((date - now) / (1000 * 60 * 60 * 24));
+function describeIncompleteScan({ errors, paused_until, daily_limit_reached }) {
+  if (paused_until) {
+    const time = new Date(paused_until)
+      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return daily_limit_reached
+      ? `Reclaim has checked as many emails as it can today. It will check the rest after ${time}.`
+      : `Some emails couldn't be checked. Reclaim will try them again after ${time}.`;
+  }
+  return errors > 0
+    ? "Some emails couldn't be checked. Reclaim will try them again automatically."
+    : null;
 }
 
 // =============================================================================
@@ -330,11 +327,12 @@ function renderListView() {
         </div>
       `;
     } else {
+      const { scanNotice } = ReclaimSidebar.state;
       listView.innerHTML = `
         <div class="empty-state">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
-          <p><strong>No returns to track</strong></p>
-          <p style="font-size: 13px;">When you make purchases, they'll appear here with their return deadlines.</p>
+          <p><strong>${scanNotice ? 'Nothing found yet' : 'No returns to track'}</strong></p>
+          <p style="font-size: 13px;">${scanNotice || "When you make purchases, they'll appear here with their return deadlines."}</p>
         </div>
       `;
     }
@@ -489,7 +487,8 @@ function renderOrderCard(order, isReturned = false) {
       urgencyClass = 'expiring';
       urgentBadge = `<span class="urgent-badge warning">${daysUntil} days left</span>`;
     } else {
-      dateText = `Due ${formatDate(order.return_by_date)}`;
+      const dueDate = parseCalendarDate(order.return_by_date);
+      dateText = `Due ${dueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
       urgencyClass = 'safe';
     }
   } else if (order.deadline_confidence === 'unknown') {
@@ -610,8 +609,7 @@ function renderDetailView(order, needsEnrichment) {
   let deadlineClass = '';
 
   if (order.return_by_date) {
-    const date = new Date(order.return_by_date);
-    deadlineDate = date.toLocaleDateString('en-US', {
+    deadlineDate = parseCalendarDate(order.return_by_date).toLocaleDateString('en-US', {
       weekday: 'long',
       month: 'short',
       day: 'numeric'
@@ -1129,9 +1127,13 @@ window.addEventListener('message', (event) => {
       renderListView();
     }
 
+    if (ReclaimSidebar.state.wizardPending) {
+      ReclaimSidebar.state.wizardPending = false;
+      startWizard();
+    }
+
     // Show deferred scan-complete toast now that we have order data
     if (ReclaimSidebar.state.pendingScanToast) {
-      const toast = ReclaimSidebar.state.pendingScanToast;
       ReclaimSidebar.state.pendingScanToast = null;
 
       const { active, expired } = getOrdersByStatus();
@@ -1140,7 +1142,9 @@ window.addEventListener('message', (event) => {
         return d !== null && d >= 0 && d <= ReclaimSidebar.config.EXPIRING_SOON_DAYS;
       });
 
-      if (active.length === 0 && expired.length === 0) {
+      if (ReclaimSidebar.state.scanNotice) {
+        showToast(ReclaimSidebar.state.scanNotice, 'info', 6000);
+      } else if (active.length === 0 && expired.length === 0) {
         showToast('Scan complete — no returns to track', 'info');
       } else if (expiringSoon.length > 0) {
         showToast(`${active.length} active return${active.length === 1 ? '' : 's'}, ${expiringSoon.length} expiring soon`, 'success', 5000);
@@ -1232,27 +1236,23 @@ window.addEventListener('message', (event) => {
     // 'sizing'-phase check above: both onboardingCompleted and
     // hasCompletedFirstScan must still be false.
     const isOnboarding = !ReclaimSidebar.state.onboardingCompleted && !ReclaimSidebar.state.hasCompletedFirstScan;
-    const capped = event.data.result?.stats?.capped === true;
+    const stats = event.data.result?.stats || {};
 
-    if (isOnboarding && capped) {
+    if (isOnboarding && stats.capped && !stats.paused_until) {
       // More cycles remain — the backfill alarm will trigger the next one
       // shortly. Keep the scanning view (and the large-inbox timer, if
-      // showing) up; don't advance to the wizard yet.
+      // showing) up; don't advance to the wizard yet. If scans are paused,
+      // the next one can be hours away, so show what was found so far.
       return;
     }
 
     ReclaimSidebar.state.hasCompletedFirstScan = true;
     clearScanIndicators();
+    ReclaimSidebar.state.scanNotice = describeIncompleteScan(stats);
 
-    // Degraded scan: the backend classifier hit LLM/system errors on some
-    // emails (e.g. a Gemini outage), so this result is incomplete. Say so,
-    // rather than letting a near-empty list read as a confident "no purchases".
-    const classifierErrors = event.data.result?.stats?.classifier_errors || 0;
-    if (classifierErrors > 0) {
-      showToast("Some emails couldn't be checked just now — we'll retry automatically.", 'warning', 6000);
-    }
-
-    if (!isOnboarding) {
+    if (isOnboarding) {
+      ReclaimSidebar.state.wizardPending = true;
+    } else {
       // Defer toast until orders data arrives so we can include expiring count
       ReclaimSidebar.state.pendingScanToast = {
         newCount: event.data.new_orders || 0,
@@ -1263,13 +1263,6 @@ window.addEventListener('message', (event) => {
     // Refresh the returns list
     // Guard in renderListView passes because hasCompletedFirstScan is now true
     fetchReturns();
-
-    // After scan, start wizard (delayed to let list render via RECLAIM_ORDERS_DATA)
-    if (isOnboarding) {
-      setTimeout(() => {
-        startWizard();
-      }, 800);
-    }
   }
 
   // Handle enrichment result (v0.6.2)
@@ -1511,7 +1504,7 @@ const WIZARD_STEPS = [
   {
     target: '.detail-section',
     title: 'How deadlines work',
-    copy: "The return window is calculated from the merchant's policy and your delivery date. Edit it anytime.",
+    copy: "If the email states a return date, Reclaim uses it. If not, it estimates one from the store's usual policy, or from 30 days if it doesn't know the store. Edit it anytime.",
     view: 'detail',
   },
   {
@@ -1527,11 +1520,13 @@ const WIZARD_STEPS = [
  * Start the onboarding wizard
  */
 function startWizard() {
+  const { scanNotice } = ReclaimSidebar.state;
   // Edge case: 0 orders
   if (ReclaimSidebar.state.visibleOrders.length === 0) {
-    completeOnboarding('No recent purchases found. Reclaim will check automatically.');
+    completeOnboarding(scanNotice || 'No recent purchases found. Reclaim will check automatically.');
     return;
   }
+  if (scanNotice) showToast(scanNotice, 'info', 6000);
   ReclaimSidebar.state.onboardingWizardStep = 1;
   showWizardStep(1);
 }
@@ -1724,10 +1719,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Check onboarding status before rendering
   try {
-    const result = await chrome.storage.local.get('onboarding_completed');
-    if (!result.onboarding_completed) {
+    const stored = await chrome.storage.local.get(
+      ['onboarding_completed', 'backfill_complete', 'scan_paused_until_ms']);
+    if (!stored.onboarding_completed) {
       ReclaimSidebar.state.onboardingCompleted = false;
-      renderScanningAnimation();
+      const isPaused = Date.now() < stored.scan_paused_until_ms;
+      if (stored.backfill_complete || isPaused) {
+        // Gmail was reloaded during setup. The first scan is already over, so
+        // no scan would come along to end the scanning animation.
+        ReclaimSidebar.state.hasCompletedFirstScan = true;
+        ReclaimSidebar.state.wizardPending = true;
+        if (isPaused) {
+          ReclaimSidebar.state.scanNotice =
+            describeIncompleteScan({ paused_until: stored.scan_paused_until_ms });
+        }
+      } else {
+        renderScanningAnimation();
+      }
     }
   } catch (e) {
     // Storage API not available (e.g. in tests) — treat as completed

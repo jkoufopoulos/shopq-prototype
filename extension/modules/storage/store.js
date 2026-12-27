@@ -695,7 +695,8 @@ async function isEmailProcessed(email_id) {
 }
 
 /**
- * Mark an email as processed.
+ * Mark an email as processed. It no longer needs an answer, so this also takes
+ * it out of the retry queue.
  *
  * @param {string} email_id
  * @returns {Promise<void>}
@@ -703,13 +704,86 @@ async function isEmailProcessed(email_id) {
 async function markEmailProcessed(email_id) {
   return withStorageLock(async () => {
     const processed = await _getProcessedMap();
+    const queue = await getRetryQueue();
+    const changes = {};
     if (!(email_id in processed)) {
       processed[email_id] = 1;
-      await chrome.storage.local.set({
-        [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: processed,
-      });
+      changes[STORAGE_KEYS.PROCESSED_EMAIL_IDS] = processed;
+    }
+    if (email_id in queue) {
+      delete queue[email_id];
+      changes[STORAGE_KEYS.RETRY_QUEUE] = queue;
+    }
+    if (Object.keys(changes).length > 0) {
+      await chrome.storage.local.set(changes);
     }
   });
+}
+
+// ============================================================
+// RETRY QUEUE
+// ============================================================
+
+/**
+ * Emails a scan found but could not check yet.
+ *
+ * @returns {Promise<Object<string, RetryEntry>>} Map of email_id -> entry
+ */
+async function getRetryQueue() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.RETRY_QUEUE);
+  return result[STORAGE_KEYS.RETRY_QUEUE] || {};
+}
+
+/**
+ * Add emails to the retry queue, or replace their existing entries.
+ *
+ * @param {Object<string, RetryEntry>} entries
+ * @returns {Promise<void>}
+ */
+async function addToRetryQueue(entries) {
+  return withStorageLock(async () => {
+    const queue = await getRetryQueue();
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.RETRY_QUEUE]: { ...queue, ...entries },
+    });
+  });
+}
+
+/**
+ * Until when automatic scans should wait because the backend can't check any
+ * email right now.
+ *
+ * @returns {Promise<number>} Epoch ms, 0 if scans were never paused
+ */
+async function getScanPausedUntil() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS);
+  return result[STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS] || 0;
+}
+
+/**
+ * @param {number} epoch_ms
+ * @returns {Promise<void>}
+ */
+async function setScanPausedUntil(epoch_ms) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS]: epoch_ms });
+}
+
+/**
+ * Get the last reminder sent for each order that is due soon.
+ *
+ * @returns {Promise<Object<string, string>>} order_key -> reminder (see reminders.js)
+ */
+async function getSentReminders() {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SENT_REMINDERS);
+  return result[STORAGE_KEYS.SENT_REMINDERS] || {};
+}
+
+/**
+ * @param {Object<string, string>} reminders - order_key -> reminder
+ * @returns {Promise<void>}
+ */
+async function setSentReminders(reminders) {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SENT_REMINDERS]: reminders });
 }
 
 // ============================================================
@@ -900,8 +974,9 @@ async function clearAllStorage() {
  * Called on extension update so cards persist across reloads while allowing
  * updated pipeline code to re-process emails.
  *
- * Clears: processed email IDs, scan timestamps, template cache
- * Preserves: orders, indices, merchant rules
+ * Clears: processed email IDs, scan timestamps, scan pause, template cache
+ * Preserves: orders, indices, merchant rules, retry queue (the next scan may
+ *   use a window too small to find those emails again)
  *
  * @returns {Promise<void>}
  */
@@ -910,6 +985,7 @@ async function resetScanState() {
     [STORAGE_KEYS.PROCESSED_EMAIL_IDS]: {},
     [STORAGE_KEYS.LAST_SCAN_EPOCH_MS]: 0,
     [STORAGE_KEYS.LAST_SCAN_INTERNAL_DATE_MS]: 0,
+    [STORAGE_KEYS.SCAN_PAUSED_UNTIL_MS]: 0,
     [STORAGE_KEYS.TEMPLATE_CACHE]: {},
   });
   console.log(STORE_LOG_PREFIX, 'Reset scan state (preserved orders and merchant rules)');

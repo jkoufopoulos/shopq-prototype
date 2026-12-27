@@ -45,10 +45,14 @@ async def validation_exception_handler(
     Custom validation error handler that prevents leaking internal validation logic.
     """
     from reclaim.observability.telemetry import counter
-    from reclaim.utils.redaction import redact
 
-    # Log full error for debugging (with PII redaction)
-    logger.warning("Validation error on %s: %s", redact(str(request.url)), exc.errors())
+    # Only the field and the kind of error: exc.errors() also holds the rejected
+    # value, which can be a whole email.
+    logger.warning(
+        "Validation error on %s: %s",
+        request.url.path,
+        [(err["loc"], err["type"]) for err in exc.errors()],
+    )
 
     # Count validation errors for monitoring
     counter("api.validation_errors")

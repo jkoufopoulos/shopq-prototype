@@ -211,6 +211,9 @@ function initSharedContext() {
       GMAIL_RETRY_MAX_MS: 4,
       GMAIL_RETRY_MAX_ATTEMPTS: 3,
       MAX_MESSAGES_PER_SCAN_CYCLE: 150,
+      RETRY_BASE_MS: 30 * 60 * 1000,
+      RETRY_MAX_ATTEMPTS: 10,
+      MAX_FAILED_CHUNKS_IN_A_ROW: 2,
       // Scan window/refresh-timing constants refresh.js reads at load time
       // (mirrors modules/shared/config.js).
       SCAN_WINDOW_FULL: 60,
@@ -228,7 +231,7 @@ function initSharedContext() {
   const utilsCode = fs.readFileSync(utilsPath, 'utf-8');
   const utilsWrapped = `
     ${utilsCode}
-    return { getToday, extractDomain, redactForLog, sleep, logVerbose };
+    return { getToday, daysBetween, getDaysUntil, parseCalendarDate, extractDomain, redactForLog, sleep, logVerbose };
   `;
   const utilsFn = new Function(...Object.keys(baseContext), utilsWrapped);
   const utilsExports = utilsFn(...Object.values(baseContext));
@@ -304,6 +307,10 @@ function initSharedContext() {
   baseContext.getMerchantRule = async () => null;
   baseContext.isEmailProcessed = async () => false;
   baseContext.markEmailProcessed = async () => {};
+  baseContext.getRetryQueue = async () => ({});
+  baseContext.addToRetryQueue = async () => {};
+  baseContext.getScanPausedUntil = async () => 0;
+  baseContext.setScanPausedUntil = async () => {};
   baseContext.upsertOrder = async (o) => o;
   baseContext.cancelOrderByOrderId = async () => null;
   baseContext.processEmailBatch = async () => ({ success: false });
@@ -408,6 +415,10 @@ async function runAllTests() {
     'lifecycle.test.js',
     'resolution.test.js',
     'scanner.test.js',
+    'email-loss.test.js',
+    'cancelled-mail.test.js',
+    'reminders.test.js',
+    'dates.test.js',
   ];
 
   for (const file of testFiles) {
