@@ -12,6 +12,7 @@ const ORDER_ID = '112-1234567-1234567';
 async function makeCancelledOrder({
   purchase = false,
   subject = 'Your order has been cancelled',
+  body = `We cancelled order ${ORDER_ID} as you asked.`,
 } = {}) {
   const app = makeApp();
   await app.store.upsertOrder({
@@ -24,7 +25,7 @@ async function makeCancelledOrder({
   });
   app.gmail.receive('cancelled-lamp', {
     subject,
-    body: `We cancelled order ${ORDER_ID} as you asked.`,
+    body,
     purchase,
   });
   return app;
@@ -111,4 +112,66 @@ describe('Cancelled mail - it still works', () => {
 
     assertEqual(await statusOf(app, lateOrder), 'cancelled', 'Cancelled as soon as it is known');
   });
+
+  for (const purchase of [false, true]) {
+    const where = purchase ? 'under Purchases' : 'elsewhere';
+    it(`counts for an order whose email had to be tried again (cancellation ${where})`, async () => {
+      const app = makeApp();
+      const lateOrder = '112-7654321-7654321';
+      app.gmail.receive('late-order');
+      app.gmail.receive('cancelled-late', {
+        subject: 'Your order has been cancelled',
+        body: `Order ${lateOrder} was cancelled.`,
+        purchase,
+      });
+      app.backend.answer = (email) => (email.email_id === 'late-order' ? 'error' : 'ok');
+      await app.scan();
+
+      app.backend.answer = () => ({
+        merchant: 'Amazon', merchant_domain: 'amazon.com', order_number: lateOrder,
+      });
+      app.clock.advance(HOUR);
+      await app.scan();
+
+      assertEqual(await statusOf(app, lateOrder), 'cancelled', 'No reminder for a cancelled order');
+      assertEqual(app.backend.sentIds.filter((id) => id === 'cancelled-late').length, purchase ? 1 : 0,
+        'The cancellation is not uploaded again');
+      assertEqual(await app.store.getRetryQueue(), {}, 'Nothing is left to retry');
+    });
+  }
+});
+
+// Losing an order is worse than showing a cancelled one: its deadline passes unnoticed.
+describe('Cancelled mail - an order that is still on its way stays', () => {
+  const stillActive = {
+    'the cancellation did not go through': {
+      subject: 'Your cancellation request',
+      body: `Order ${ORDER_ID} couldn’t be cancelled because it has already shipped.`,
+    },
+    'the shop has only received the request': {
+      subject: 'Your cancellation request',
+      body: `We received your request to cancel order ${ORDER_ID}. We will let you know.`,
+    },
+    'only one of its items was cancelled': {
+      subject: 'Cancellation',
+      body: `1 item in your order ${ORDER_ID} has been cancelled.`,
+    },
+    'only one of its items was refunded': {
+      subject: 'Refund issued',
+      body: `We refunded the lamp from order ${ORDER_ID}.`,
+    },
+    'the email is about another order': {
+      subject: 'Your order has been cancelled',
+      body: `Order 112-7654321-7654321 has been cancelled. Your order ${ORDER_ID} ships today.`,
+    },
+  };
+  for (const [reason, email] of Object.entries(stillActive)) {
+    it(reason, async () => {
+      const app = await makeCancelledOrder(email);
+
+      await app.scan();
+
+      assertEqual(await statusOf(app), 'active', 'Order is still tracked');
+    });
+  }
 });

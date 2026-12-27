@@ -55,7 +55,7 @@ document.getElementById('scanEmails').addEventListener('click', async () => {
       status.textContent = result.error || 'Scan failed';
       status.style.color = 'var(--rc-status-critical-text)';
     } else {
-      status.textContent = 'Scan complete';
+      status.textContent = describeIncompleteScan(result?.stats || {}) || 'Scan complete';
     }
   } catch (error) {
     btn.textContent = 'Scan for Purchases';

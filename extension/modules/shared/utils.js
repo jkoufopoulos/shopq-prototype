@@ -103,5 +103,25 @@ function logVerbose(...args) {
   }
 }
 
+/**
+ * What to tell the user if a scan could not check every email. Without this, a
+ * short or empty list reads as "that's everything".
+ *
+ * @param {Object} stats - see scanPurchases() in scanner.js
+ * @returns {string|null} null if every email was checked
+ */
+function describeIncompleteScan({ awaiting_retry, paused_until, daily_limit_reached }) {
+  if (paused_until) {
+    const time = new Date(paused_until)
+      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return daily_limit_reached
+      ? `Reclaim has checked as many emails as it can today. It will check the rest after ${time}.`
+      : `Some emails couldn't be checked. Reclaim will try them again after ${time}.`;
+  }
+  return awaiting_retry > 0
+    ? "Some emails couldn't be checked. Reclaim will try them again automatically."
+    : null;
+}
+
 // Allow webpack to import these as a module (ignored by importScripts/script tags)
 if (typeof module !== 'undefined') module.exports = { getDaysUntil };

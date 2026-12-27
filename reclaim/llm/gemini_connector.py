@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import threading
+from typing import Any
 
 from reclaim.infrastructure.settings import GEMINI_LOCATION, GEMINI_MODEL, GOOGLE_CLOUD_PROJECT
 from reclaim.llm.connector import (
@@ -27,6 +28,14 @@ from reclaim.llm.connector import (
 from reclaim.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def _finish_reason(response: Any) -> str:
+    """Why the model stopped, such as STOP, MAX_TOKENS or SAFETY."""
+    if not response.candidates:
+        return "no answer"
+    reason = response.candidates[0].finish_reason
+    return getattr(reason, "name", str(reason))
 
 
 class GeminiConnector:
@@ -173,7 +182,6 @@ class GeminiConnector:
 
         try:
             response = model.generate_content(prompt, generation_config=generation_config)
-            return response.text
         except DeadlineExceeded as e:
             raise LLMTimeoutError(str(e)) from e
         except ServiceUnavailable as e:
@@ -184,3 +192,11 @@ class GeminiConnector:
             raise LLMConnectionError(str(e)) from e
         except Exception as e:
             raise LLMError(str(e)) from e
+
+        try:
+            return response.text
+        except Exception:
+            # Not the SDK's message: it quotes the answer, which is text from the email.
+            raise LLMError(
+                f"Unreadable answer (finish reason: {_finish_reason(response)})"
+            ) from None

@@ -268,14 +268,14 @@ async function onPeriodicAlarm() {
 /**
  * Handle manual refresh request from user.
  *
- * @returns {Promise<ScanResult>}
+ * @returns {Promise<ScanResult|{success: false, in_progress: true, error: string}>}
  */
 async function onManualRefresh() {
   console.log(REFRESH_LOG_PREFIX, 'ON_MANUAL_REFRESH');
 
   // Always honor manual refresh (don't check timing)
   if (refreshState.scanInProgress) {
-    throw new Error('Scan already in progress');
+    return { success: false, in_progress: true, error: 'Scan already in progress' };
   }
 
   return triggerScan(SCAN_WINDOWS.MANUAL, 'manual');
@@ -320,7 +320,10 @@ async function startBackfillAlarm() {
   const pausedUntil = await getScanPausedUntil();
   const isPaused = Date.now() < pausedUntil;
   const existing = await chrome.alarms.get(REFRESH_CONFIG.BACKFILL_ALARM_NAME);
-  if (existing && !isPaused) {
+  // Set during a pause that ended early, the alarm can still be hours away.
+  const isTooLate =
+    existing?.scheduledTime > Date.now() + REFRESH_CONFIG.BACKFILL_ALARM_INTERVAL_MS;
+  if (existing && !isPaused && !isTooLate) {
     console.log(REFRESH_LOG_PREFIX, 'BACKFILL_ALARM_ALREADY_EXISTS',
       `interval=${existing.periodInMinutes}min`);
     return;

@@ -15,8 +15,16 @@ import json
 import os
 import re
 from datetime import datetime, timedelta
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+)
 from pydantic import Field as PydanticField
 
 from reclaim.config import (
@@ -45,8 +53,17 @@ def _use_llm() -> bool:
     return os.getenv("RECLAIM_USE_LLM", os.getenv("SHOPQ_USE_LLM", "false")).lower() == "true"
 
 
+# Numbers the model wrote as text, such as "$1,299.00" or "30 days".
+_NUMBER_IN_TEXT = {
+    "amount": re.compile(r"\D*?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?\D*"),
+    "return_window_days": re.compile(r"\D*?(\d{1,3})[\s-]*days?\b\D*", re.IGNORECASE),
+}
+
+
 class LLMExtractionSchema(BaseModel):
     """Schema for LLM extraction response."""
+
+    model_config = ConfigDict(coerce_numbers_to_str=True)  # some order numbers are all digits
 
     merchant_name: str | None = PydanticField(description="Merchant/retailer name")
     item_summary: str | None = PydanticField(description="Brief description of items purchased")
@@ -66,6 +83,32 @@ class LLMExtractionSchema(BaseModel):
     return_policy_quote: str | None = PydanticField(
         default=None, description="Verbatim quote from email mentioning return policy/deadline"
     )
+
+    @field_validator("*", mode="wrap")
+    @classmethod
+    def _read_or_leave_out(
+        cls, value: Any, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
+    ) -> Any:
+        """Leave out an optional field that can't be read, instead of failing.
+
+        Failing costs the whole answer: the email is retried, and if the model
+        keeps answering like this, the order never shows up.
+        """
+        name = str(info.field_name)
+        field = cls.model_fields[name]
+        if field.is_required():
+            return handler(value)
+        if value is None:
+            return field.default
+        try:
+            return handler(value)
+        except ValidationError:
+            logger.warning("Odd value for %s in the AI's answer", name)
+            pattern = _NUMBER_IN_TEXT.get(name)
+            number = pattern.fullmatch(str(value)) if pattern else None
+            if number is None:
+                return field.default
+            return handler("".join(number.groups(default="")).replace(",", ""))
 
 
 # Gemini structured output schema

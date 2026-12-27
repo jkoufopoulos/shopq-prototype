@@ -184,6 +184,10 @@ async def extract_emails(
 
         logger.info("Extracting batch of %d emails for user %s", len(emails), redact(user_id))
 
+        # Taken before the work starts: a batch can run past midnight, when the
+        # limit resets, and would then report a whole extra day.
+        limit_resets_in_s = seconds_until_reset()
+
         extractor = ReturnableReceiptExtractor()
         loop = asyncio.get_running_loop()
         results = await loop.run_in_executor(None, extractor.process_email_batch, user_id, emails)
@@ -267,7 +271,7 @@ async def extract_emails(
                 )
 
         if stats.over_daily_limit:
-            stats.daily_limit_resets_in_s = seconds_until_reset()
+            stats.daily_limit_resets_in_s = limit_resets_in_s
 
         logger.info(
             "Extraction complete: %d emails -> %d cards extracted",

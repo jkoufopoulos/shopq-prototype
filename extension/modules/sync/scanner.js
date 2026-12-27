@@ -74,16 +74,49 @@ const CANCELLATION_BODY_KEYWORDS = [
   'we have issued your refund',
 ];
 
+/** Says that a cancellation did not go through. */
+const CANCELLATION_FAILED_RE = new RegExp([
+  "(?:could|can|was|were)(?: ?not|n't) (?:be )?cancel",
+  "can't (?:be )?cancel",
+  "(?:has|have)(?: not|n't) been cancel",
+  '(?:unable|not able|too late) to cancel',
+  'cancellation (?:request )?(?:was |has been )?(?:declined|denied|rejected|failed|unsuccessful)',
+].join('|'));
+
 /**
  * Amazon order number pattern: 3-7-7 digits.
  */
 const AMAZON_ORDER_RE = /\b\d{3}-\d{7}-\d{7}\b/g;
 
 /**
+ * Order numbers that only the body of a cancellation email names. The body can
+ * also mention other orders, one item, or a request that is still open, so this
+ * needs a sentence that says an order was cancelled. A cancelled order that
+ * stays in the list is a nuisance; a real one that disappears is a missed return.
+ *
+ * @param {string} subject - In lowercase, like the body
+ * @param {string} body
+ * @returns {string[]}
+ */
+function findCancelledOrdersInBody(subject, body) {
+  const isAboutWholeOrder = (text) =>
+    /\border\b/.test(text) && !/\b(?:items?|if|once|when|unless)\b/.test(text);
+  const sentences = body.split(/[.!?] /).filter(sentence => isAboutWholeOrder(sentence)
+    && /\b(?:been|was|is|is now|we|we've|we have|successfully) cancelled\b/.test(sentence));
+  if (isAboutWholeOrder(subject) && subject.includes('cancelled')) sentences.push(subject);
+  if (sentences.length === 0) return [];
+
+  const named = sentences.join(' ').match(AMAZON_ORDER_RE);
+  if (named) return named;
+  const mentioned = [...new Set(body.match(AMAZON_ORDER_RE))];
+  return mentioned.length === 1 ? mentioned : [];
+}
+
+/**
  * Detect cancelled order numbers from collected email metadata.
  *
- * Scans subjects and snippets for cancellation/refund signals,
- * then extracts Amazon order numbers from matching emails.
+ * Scans subjects and snippets for cancellation/refund signals, then takes the
+ * Amazon order numbers from there, or else from the body.
  * This is free (no API calls) and deterministic.
  *
  * @param {Array<{id: string, subject: string, snippet: string, body?: string}>} emailMetas
@@ -93,10 +126,12 @@ function detectCancelledOrders(emailMetas) {
   const cancelled = new Set();
 
   for (const meta of emailMetas) {
-    // The keywords use the British spelling.
-    const normalize = (text) => (text || '').toLowerCase().replaceAll('canceled', 'cancelled');
+    // The keywords use the British spelling and straight apostrophes.
+    const normalize = (text) => (text || '').toLowerCase().replace(/\s+/g, ' ')
+      .replaceAll('canceled', 'cancelled').replaceAll('’', "'");
     const subject = normalize(meta.subject);
     const combined = `${subject} ${normalize(meta.snippet)}`;
+    const body = normalize(meta.body);
 
     // Check subject for cancellation signals
     let isCancellation = CANCELLATION_SUBJECT_KEYWORDS.some(kw => subject.includes(kw));
@@ -106,17 +141,14 @@ function detectCancelledOrders(emailMetas) {
       isCancellation = CANCELLATION_BODY_KEYWORDS.some(kw => combined.includes(kw));
     }
 
-    if (!isCancellation) continue;
+    if (!isCancellation || CANCELLATION_FAILED_RE.test(`${combined} ${body}`)) continue;
 
-    // Extract order numbers from original (non-lowered) text
-    const rawText = `${meta.subject || ''} ${meta.snippet || ''} ${meta.body || ''}`;
-    const matches = rawText.match(AMAZON_ORDER_RE);
-
-    if (matches) {
-      for (const orderNum of matches) {
+    const orderNumbers = combined.match(AMAZON_ORDER_RE) || findCancelledOrdersInBody(subject, body);
+    if (orderNumbers.length > 0) {
+      for (const orderNum of orderNumbers) {
         cancelled.add(orderNum);
       }
-      console.log(SCANNER_LOG_PREFIX, 'CANCELLATION_DETECTED', meta.id, 'orders:', matches);
+      console.log(SCANNER_LOG_PREFIX, 'CANCELLATION_DETECTED', meta.id, 'orders:', orderNumbers);
     }
   }
 
@@ -746,6 +778,8 @@ async function scanPurchases(options = {}) {
     large: allMessageIds.size > CONFIG.MAX_MESSAGES_PER_SCAN_CYCLE,
   });
 
+  let isPauseSet = Date.now() < await getScanPausedUntil();
+
   const stats = {
     total: allMessageIds.size,
     processed: 0,
@@ -753,10 +787,11 @@ async function scanPurchases(options = {}) {
     blocked: 0,
     orders_created: 0,
     orders_cancelled: 0,
-    // Emails that could not be checked and are waiting in the retry queue —
-    // surfaced to the UI so an incomplete scan isn't shown as a confident
-    // "no purchases".
+    // Emails this scan could not check.
     errors: 0,
+    // Emails in the retry queue, from this scan or an earlier one — surfaced to
+    // the UI so an incomplete check isn't shown as a confident "no purchases".
+    awaiting_retry: 0,
     // True when this scan did not get through all candidates.
     capped: false,
     // Set when the scan stopped early because the backend can't check any
@@ -847,6 +882,7 @@ async function scanPurchases(options = {}) {
       // Fetch full email body
       const fullMessage = await getFullMessage(await getValidToken(), messageId);
       const body = extractBodyFromPayload(fullMessage.payload);
+      emailMeta.body = body;
       // Also extract HTML body for better extraction
       const body_html = extractHtmlBodyFromPayload(fullMessage.payload);
 
@@ -1000,6 +1036,12 @@ async function scanPurchases(options = {}) {
         break;
       }
 
+      // A manual scan got through during a pause, so automatic ones can too.
+      if (isPauseSet && answeredIds.length > 0) {
+        await setScanPausedUntil(0);
+        isPauseSet = false;
+      }
+
       // Progressive checkpoint: advance internal_date_ms cursor so a
       // restart skips emails we've already fully processed. Since emails
       // are sorted by date, remaining chunks contain only newer emails.
@@ -1041,12 +1083,22 @@ async function scanPurchases(options = {}) {
   }
 
   // ---- Phase 5: Post-scan local cancellation detection ----
-  const cancelledOrders = detectCancelledOrders(emailMetas);
-  if (cancelledOrders.size > 0) {
-    console.log(SCANNER_LOG_PREFIX, 'CANCELLATION_SWEEP',
-      cancelledOrders.size, 'cancelled order numbers found');
-    stats.orders_cancelled = await suppressCancelledOrders(cancelledOrders);
+  const unmatchedIds = []; // cancellations of orders that are not stored
+  for (const meta of emailMetas) {
+    const cancelledOrders = detectCancelledOrders([meta]);
+    const suppressed = await suppressCancelledOrders(cancelledOrders);
+    stats.orders_cancelled += suppressed;
+    if (suppressed < cancelledOrders.size) unmatchedIds.push(meta.id);
   }
+
+  // The order may be in an email that is still waiting. Read the cancellation
+  // again then, or the order would be stored as if nothing had happened.
+  const waiting = await getRetryQueue();
+  if (Object.values(waiting).some(entry => !entry.local_only)) {
+    const ids = unmatchedIds.filter(id => !(id in waiting));
+    await queueForRetry(ids, retryQueue, new Set(ids));
+  }
+  stats.awaiting_retry = Object.keys(await getRetryQueue()).length;
 
   // Update scan state — but only when this cycle actually reached the end
   // of the candidate set. If it was capped, advancing the cursor to "now"
@@ -1094,7 +1146,8 @@ async function scanPurchases(options = {}) {
  * @property {number} stats.blocked
  * @property {number} stats.orders_created
  * @property {number} stats.orders_cancelled
- * @property {number} stats.errors - emails that could not be checked and will be retried
+ * @property {number} stats.errors - emails this scan could not check
+ * @property {number} stats.awaiting_retry - emails from any scan that will be tried again
  * @property {boolean} stats.capped - did not get through all candidates
  * @property {number|null} stats.paused_until - epoch ms, set when the backend can't check any email now
  * @property {boolean} stats.daily_limit_reached - the pause is because of the daily AI limit

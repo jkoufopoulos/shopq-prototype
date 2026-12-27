@@ -63,6 +63,24 @@ describe('No email is lost - daily AI limit', () => {
     assert(alarm, 'An alarm is set to continue');
     assertEqual(alarm.when, app.clock.now + HOUR, 'It first fires when the limit resets');
   });
+
+  it('stops waiting as soon as a manual refresh gets answers', async () => {
+    const app = makeApp({ config: { MAX_MESSAGES_PER_SCAN_CYCLE: 2 } });
+    app.gmail.receiveMany(6);
+    app.backend.dailyLimitResetsInS = 12 * 3600;
+    app.backend.answer = () => 'daily_limit';
+    await app.scan();
+
+    app.backend.answer = () => 'ok';
+    await app.scan('manual');
+    assertEqual(app.backend.answered.length, 2, 'The manual refresh checked what fits in one scan');
+    const alarm = app.chrome.alarms.active['returnwatch_backfill_scan'];
+    assert(alarm.scheduledTime <= app.clock.now + HOUR, 'The rest does not wait for the old reset time');
+
+    app.clock.advance(20 * MINUTE);
+    await app.scan('tab_focus');
+    assertEqual(app.backend.answered.length, 4, 'Automatic scans run again');
+  });
 });
 
 describe('No email is lost - one email fails', () => {
@@ -80,6 +98,23 @@ describe('No email is lost - one email fails', () => {
     await app.scan();
 
     assertEqual(sorted(app.backend.answered), sorted(ids), 'Each email is answered exactly once');
+  });
+
+  it('says so until it has been checked, not only right after it failed', async () => {
+    const app = makeApp();
+    app.gmail.receive('order');
+    app.backend.answer = () => 'error';
+    const first = await app.scan();
+
+    app.clock.advance(10 * MINUTE);
+    const second = await app.scan();
+
+    app.backend.answer = () => 'ok';
+    app.clock.advance(HOUR);
+    const third = await app.scan();
+
+    assertEqual([first, second, third].map((scan) => scan.stats.awaiting_retry), [1, 1, 0],
+      'Emails still waiting after each scan');
   });
 
   it('finds it even when it is older than the scan window', async () => {

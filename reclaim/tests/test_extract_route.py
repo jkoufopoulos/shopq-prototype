@@ -12,6 +12,7 @@ showed a cheerful "no purchases found".)
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from fastapi.testclient import TestClient
 from reclaim.api.app import app
 from reclaim.api.middleware.user_auth import AuthenticatedUser, get_current_user
 from reclaim.api.routes.extract import ExtractEmail
+from reclaim.infrastructure import llm_budget
 from reclaim.infrastructure.llm_budget import check_budget
 from reclaim.returns.field_extractor import ReturnFieldExtractor
 from reclaim.returns.returnability_classifier import ReturnabilityClassifier
@@ -143,6 +145,24 @@ def test_email_over_the_daily_limit_is_marked_for_retry(client, monkeypatch):
     assert stats["over_daily_limit"] == 1
     assert stats["rejected_filter"] == 1, "a capped email is not a filter rejection"
     assert 0 < stats["daily_limit_resets_in_s"] <= 24 * 60 * 60
+
+
+def test_a_batch_that_runs_past_midnight_does_not_report_another_day(client, monkeypatch):
+    """The extension pauses for as long as this says, and the limit has just been reset."""
+    monkeypatch.setenv("RECLAIM_USE_LLM", "false")
+    clock = {"now": datetime(2027, 1, 1, 23, 59, 50, tzinfo=UTC)}
+    monkeypatch.setattr(llm_budget, "_utc_now", lambda: clock["now"])
+
+    def _over_limit_then_midnight(user_id):
+        status = check_budget(user_id, user_limit=0)
+        clock["now"] += timedelta(seconds=15)
+        return status
+
+    monkeypatch.setattr("reclaim.returns.extractor.check_budget", _over_limit_then_midnight)
+
+    resp = _post(client, _amazon_email("msg-order"))
+
+    assert resp.json()["stats"]["daily_limit_resets_in_s"] == 10
 
 
 def test_email_whose_ai_call_failed_is_marked_for_retry(client, monkeypatch):

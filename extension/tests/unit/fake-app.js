@@ -94,7 +94,10 @@ function makeChrome(clock) {
     alarms: {
       active: alarms,
       onAlarm: makeEvent(),
-      create: (name, info) => { alarms[name] = { name, ...info }; },
+      create: (name, info) => {
+        const firstRun = info.when ?? clock.now + info.periodInMinutes * MINUTE;
+        alarms[name] = { name, ...info, scheduledTime: firstRun };
+      },
       clear: (name) => { delete alarms[name]; },
       get: async (name) => alarms[name],
     },

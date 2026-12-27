@@ -34,6 +34,7 @@ window.ReclaimSidebar = {
     returnedAccordionOpen: false,
     isEditingDate: false,
     pendingScanToast: null, // deferred toast data from scan complete (shown after orders load)
+    scanError: null, // why the last scan failed, if there are no orders to show instead
     scanNotice: null, // set while the last scan left emails unchecked, see describeIncompleteScan()
     largeInboxNoticeActive: false, // true while the big ticking-timer notice (not just the footer bar) is showing
     // Onboarding
@@ -230,26 +231,6 @@ function escapeHtml(text) {
 
 // getDaysUntil() and parseCalendarDate() are provided by modules/shared/utils.js
 
-/**
- * What to tell the user if a scan could not check every email. Without this, a
- * short or empty list reads as "that's everything".
- *
- * @param {Object} stats - see scanPurchases() in scanner.js
- * @returns {string|null} null if every email was checked
- */
-function describeIncompleteScan({ errors, paused_until, daily_limit_reached }) {
-  if (paused_until) {
-    const time = new Date(paused_until)
-      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    return daily_limit_reached
-      ? `Reclaim has checked as many emails as it can today. It will check the rest after ${time}.`
-      : `Some emails couldn't be checked. Reclaim will try them again after ${time}.`;
-  }
-  return errors > 0
-    ? "Some emails couldn't be checked. Reclaim will try them again automatically."
-    : null;
-}
-
 // =============================================================================
 // RENDERING
 // =============================================================================
@@ -318,7 +299,9 @@ function renderListView() {
 
   // Empty state - no orders at all
   if (ReclaimSidebar.state.visibleOrders.length === 0) {
-    if (!ReclaimSidebar.state.hasCompletedFirstScan) {
+    if (ReclaimSidebar.state.scanError) {
+      writeErrorView(ReclaimSidebar.state.scanError);
+    } else if (!ReclaimSidebar.state.hasCompletedFirstScan) {
       listView.innerHTML = `
         <div class="empty-state">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
@@ -1041,7 +1024,8 @@ function handleScanFailure(errorMessage) {
     // First/onboarding scan never produced a list — replace the spinner with a
     // real error + retry. writeErrorView bypasses renderError's in-progress
     // guard intentionally: here the scan is genuinely over (failed).
-    writeErrorView(errorMessage || 'Scan failed. Please try again.');
+    ReclaimSidebar.state.scanError = errorMessage || 'Scan failed. Please try again.';
+    writeErrorView(ReclaimSidebar.state.scanError);
   } else {
     // User already has a list showing — don't blow it away; just tell them the
     // refresh failed.
@@ -1225,10 +1209,12 @@ window.addEventListener('message', (event) => {
   if (event.data?.type === 'RECLAIM_SCAN_COMPLETE') {
     console.log('Reclaim Returns: Scan complete', event.data);
 
-    // Defensive: a "complete" that actually carries an error is a failure, not
-    // a success — route it to the failure path rather than the "all clear" one.
-    if (event.data.error) {
-      handleScanFailure(event.data.error);
+    // The background answers a manual rescan with an error object if it failed,
+    // or if a scan was already running. That one reports back by itself.
+    const answer = event.data.result || {};
+    if (answer.in_progress) return;
+    if (event.data.error || answer.success === false) {
+      handleScanFailure(event.data.error || answer.error);
       return;
     }
 
@@ -1247,6 +1233,7 @@ window.addEventListener('message', (event) => {
     }
 
     ReclaimSidebar.state.hasCompletedFirstScan = true;
+    ReclaimSidebar.state.scanError = null;
     clearScanIndicators();
     ReclaimSidebar.state.scanNotice = describeIncompleteScan(stats);
 

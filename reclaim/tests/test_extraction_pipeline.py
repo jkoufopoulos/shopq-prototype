@@ -364,6 +364,27 @@ class TestReturnFieldExtractor:
         for example in without_name:
             assert extractor._parse_llm_response(example) == json.loads(example)
 
+    @pytest.mark.parametrize(
+        ("field", "given", "kept"),
+        [
+            ("currency", None, "USD"),
+            ("amount", "$1,299.00", 1299.0),
+            ("amount", "1.299,00 €", None),
+            ("return_window_days", "30 days", 30),
+            ("return_window_days", "2 weeks", None),
+            ("order_number", 2000123456789, "2000123456789"),
+            ("delivery_date", ["2027-01-04"], None),
+        ],
+    )
+    def test_one_odd_field_does_not_cost_the_whole_answer(self, extractor, field, given, kept):
+        """Without its answer the email is retried, and in the end the order is missing."""
+        answer = {"merchant_name": "Nike", "item_summary": "Shoes", field: given}
+
+        fields = extractor._parse_llm_response(json.dumps(answer))
+
+        assert (fields["merchant_name"], fields["item_summary"]) == ("Nike", "Shoes")
+        assert fields[field] == kept
+
     def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
         """Sanity check: when the LLM finds a real product name, it must
         still pass straight through -- only the null/generic-text cases

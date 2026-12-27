@@ -8,6 +8,7 @@ import pytest
 
 from reclaim.llm.connector import (
     LLMConnectionError,
+    LLMError,
     LLMRateLimitedError,
     LLMTimeoutError,
     LLMUnavailableError,
@@ -118,6 +119,41 @@ class TestExceptionTranslation:
             max_output_tokens=1024,
         )
         assert result == '{"ok": true}'
+
+    def test_unreadable_answer_is_reported_without_quoting_it(self, monkeypatch):
+        """The error is logged, and the SDK's own message contains the whole answer."""
+        from vertexai.generative_models import GenerationResponse
+
+        in_two_parts = GenerationResponse.from_dict(
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "role": "model",
+                            "parts": [{"text": '{"merchant_name": "PRIVATE'}, {"text": '"}'}],
+                        },
+                        "finish_reason": "STOP",
+                    }
+                ]
+            }
+        )
+        model = MagicMock()
+        model.generate_content.return_value = in_two_parts
+        connector = GeminiConnector()
+        monkeypatch.setattr(connector, "_get_model", lambda _system_instruction: model)
+
+        with pytest.raises(LLMError) as error:
+            connector.generate(
+                "prompt",
+                system_instruction=None,
+                response_schema=None,
+                temperature=0.1,
+                max_output_tokens=1024,
+            )
+
+        assert "finish reason: STOP" in str(error.value)
+        assert "PRIVATE" not in str(error.value)
+        assert error.value.__suppress_context__, "a traceback would print the original message"
 
 
 class TestBackendFallback:

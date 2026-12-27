@@ -141,7 +141,7 @@ async function launch() {
   return browser;
 }
 
-const FINISHED = { errors: 0, capped: false, paused_until: null, daily_limit_reached: false };
+const FINISHED = { awaiting_retry: 0, capped: false, paused_until: null, daily_limit_reached: false };
 
 // ---------------------------------------------------------------------------
 // Sidebar: dates
@@ -186,7 +186,7 @@ test('a scan that hit the daily limit says when it continues, not that all is do
   await browser.store({ onboarding_completed: true });
   const sidebar = await browser.openSidebar();
   const pausedUntil = await sidebar.frame.evaluate(() => new Date().setHours(19, 0, 0, 0));
-  await sidebar.finishScan({ ...FINISHED, errors: 12, daily_limit_reached: true, paused_until: pausedUntil });
+  await sidebar.finishScan({ ...FINISHED, awaiting_retry: 12, daily_limit_reached: true, paused_until: pausedUntil });
   await sidebar.showOrders();
   await sidebar.settle();
 
@@ -198,7 +198,7 @@ test('a scan that hit the daily limit says when it continues, not that all is do
 test('a scan that missed a few emails says it will try them again', async (browser) => {
   await browser.store({ onboarding_completed: true });
   const sidebar = await browser.openSidebar();
-  await sidebar.finishScan({ ...FINISHED, errors: 2 });
+  await sidebar.finishScan({ ...FINISHED, awaiting_retry: 2 });
   await sidebar.showOrders();
   await sidebar.settle();
 
@@ -217,6 +217,34 @@ test('a complete scan that finds nothing still says so', async (browser) => {
   expectMatch(await sidebar.text('#list-view'), /No returns to track/, 'list');
 });
 
+test('a manual scan that failed is not shown as finished', async (browser) => {
+  await browser.store({ onboarding_completed: true });
+  const sidebar = await browser.openSidebar();
+  // What the background answers when a scan throws, passed on by the content script.
+  await sidebar.send({
+    type: 'RECLAIM_SCAN_COMPLETE', result: { success: false, error: 'Gmail did not answer' },
+  });
+  await sidebar.showOrders();
+  await sidebar.settle();
+
+  const text = await sidebar.text();
+  expectMatch(text, /Gmail did not answer/, 'message');
+  expectNoMatch(text, /Scan complete/, 'message');
+});
+
+test('asking for a scan during the first one does not end it', async (browser) => {
+  const sidebar = await browser.openSidebar();
+  const answer = await browser.worker.evaluate(async () => {
+    refreshState.scanInProgress = true;
+    return onManualRefresh().catch((error) => ({ success: false, error: error.message }));
+  });
+  await sidebar.send({ type: 'RECLAIM_SCAN_COMPLETE', result: answer });
+  await sidebar.showOrders();
+  await sidebar.settle();
+
+  expectMatch(await sidebar.text('#list-view'), /Finding return windows/, 'still scanning');
+});
+
 // ---------------------------------------------------------------------------
 // Sidebar: first scan
 // ---------------------------------------------------------------------------
@@ -233,7 +261,7 @@ test('the first scan waits for the rest of a large inbox', async (browser) => {
 test('the first scan does not wait for tomorrow when it hits the daily limit', async (browser) => {
   const sidebar = await browser.openSidebar();
   await sidebar.finishScan({
-    ...FINISHED, capped: true, errors: 90, daily_limit_reached: true, paused_until: Date.now() + 3600e3,
+    ...FINISHED, capped: true, awaiting_retry: 90, daily_limit_reached: true, paused_until: Date.now() + 3600e3,
   });
   await sidebar.showOrders();
   await sidebar.settle();
@@ -297,6 +325,20 @@ test('clicking the toolbar icon opens the popup, with counts that match the list
   await page.waitForFunction(() => document.getElementById('activeCount').textContent !== '-');
   expectMatch(await page.innerText('#expiringCount'), /^2$/, 'due soon');
   expectMatch(await page.innerText('#activeCount'), /^3$/, 'tracked');
+});
+
+test('the popup says so when a scan could not check everything', async (browser) => {
+  await browser.worker.evaluate(() => {
+    scanPurchases = async () => ({
+      success: true,
+      stats: { capped: true, daily_limit_reached: true, paused_until: Date.now() + 3600e3 },
+    });
+  });
+  const page = await browser.openPage('popup.html');
+  await page.click('#scanEmails');
+  await page.waitForFunction(() => !document.getElementById('scanEmails').disabled);
+
+  expectMatch(await page.innerText('#statusMessage'), /as many emails as it can today/, 'message');
 });
 
 test('a return due soon shows a notification and a count on the toolbar icon', async (browser) => {
