@@ -401,6 +401,45 @@ class TestReturnFieldExtractor:
         with pytest.raises(ValueError, match="unusable answer"):
             extractor._parse_llm_response(json.dumps(answer))
 
+    @pytest.mark.parametrize(
+        ("masked", "body", "expected"),
+        [
+            ("[PHONE]8", "ORDER No. 53512345678", "53512345678"),
+            ("[PHONE]8", "Your order 53512345678 has shipped", "53512345678"),
+            ("[PHONE]8", "Bestellnummer: (53512345678)", "53512345678"),
+            ("2026/[ZIP]", "Order No. 2026/12345", "2026/12345"),
+            ("2026/1234", "Order No. 2026/1234", "2026/1234"),
+            ("[PHONE]", "Your order 2233445566 shipped. Call 8005550148", None),
+            ("[PHONE]", "Need help with your order? +18005550148", None),
+            ("[PHONE]8", "Order 53512345678. " + "9" * 100_000, "53512345678"),
+            ("[PHONE]8", "Your orders 53512345678 and 53598765438", None),
+            ("[PHONE]8", "Order no longer available", None),
+        ],
+    )
+    def test_a_masked_order_number_is_looked_up_in_the_email(
+        self, extractor, monkeypatch, masked, body, expected
+    ):
+        """Gemini sees "[PHONE]8". Two orders with the same mask would become one."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *_args, **_kwargs: {
+                "merchant_name": "Zara",
+                "item_summary": "Coat",
+                "order_number": masked,
+            },
+        )
+
+        fields = extractor.extract(
+            from_address="noreply@zara.com",
+            subject="Thank you for your purchase",
+            body=body,
+            merchant_domain="zara.com",
+        )
+
+        assert fields.order_number == expected
+
     def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
         """Sanity check: when the LLM finds a real product name, it must
         still pass straight through -- only the null/generic-text cases
@@ -821,3 +860,28 @@ class TestEmptyCardRejection:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize(
+    ("sender", "is_candidate"),
+    [
+        ("Apple Store <order_acknowledgment@orders.apple.com>", True),
+        ("Apple <no_reply@email.apple.com>", False),
+        ("Apple <appleid@id.apple.com>", False),
+    ],
+)
+def test_only_the_apple_store_gets_past_the_apple_block(sender, is_candidate):
+    """The rest of apple.com sends App Store receipts and subscriptions."""
+    result = MerchantDomainFilter().filter(sender, "Your order is confirmed", "Order W1234567890")
+
+    assert result.is_candidate == is_candidate
+    if is_candidate:
+        assert result.domain == "apple.com"  # its return window is listed under this name
+
+
+def test_a_look_alike_sender_is_not_taken_for_apple():
+    result = MerchantDomainFilter().filter(
+        "Apple <x@orders.apple.com.evil.example>", "Your order is confirmed", ""
+    )
+
+    assert result.domain == "evil.example"

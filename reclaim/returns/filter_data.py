@@ -35,7 +35,7 @@ DEFAULT_BLOCKLIST: frozenset[str] = frozenset(
         "hbomax.com",
         "peacocktv.com",
         "paramount.com",
-        "apple.com",  # iTunes/App Store; physical orders use different sender
+        "apple.com",  # iTunes/App Store; see PHYSICAL_STORE_HOSTS
         "music.apple.com",
         "itunes.com",
         # Digital games & software
@@ -335,3 +335,7 @@ SHIPPING_SERVICE_DOMAINS: set[str] = {
     "loop.com",
     "happyreturns.com",
 }
+
+# Senders of physical orders whose domain is on the blocklist for its digital ones.
+# Keep in step with PHYSICAL_STORE_HOSTS in extension/modules/pipeline/filter.js.
+PHYSICAL_STORE_HOSTS = frozenset({"orders.apple.com"})

@@ -21,6 +21,7 @@ from reclaim.returns.filter_data import (
     DELIVERY_KEYWORDS,
     GROCERY_PERISHABLE_PATTERNS,
     NON_PURCHASE_KEYWORDS,
+    PHYSICAL_STORE_HOSTS,
     PURCHASE_CONFIRMATION_KEYWORDS,
     SHIPPING_SERVICE_DOMAINS,
     SURVEY_SUBJECT_KEYWORDS,
@@ -131,7 +132,8 @@ class MerchantDomainFilter:
                 )
 
         # Check blocklist first (fast reject)
-        if domain in self.blocklist:
+        host = from_address.rsplit("@", 1)[-1].strip(" >").lower()
+        if domain in self.blocklist and host not in PHYSICAL_STORE_HOSTS:
             return FilterResult(
                 is_candidate=False,
                 reason="blocklist",

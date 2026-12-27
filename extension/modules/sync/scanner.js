@@ -513,10 +513,13 @@ function generateOrderKey(card) {
  *
  * @param {Object} card - ReturnCardResponse from POST /api/returns/process
  * @param {string} user_id - Authenticated user ID
+ * @param {string} [received_at] - ISO date of the order's first email. Stands in
+ *   for an order date the email doesn't name; a first scan runs weeks later.
  * @returns {Order}
  */
-function convertReturnCardToOrder(card, user_id) {
+function convertReturnCardToOrder(card, user_id, received_at) {
   const now = new Date().toISOString();
+  const purchase_date = card.order_date || received_at || now;
 
   // Compute normalized merchant identity for entity resolution.
   // Delegates to computeNormalizedMerchant() (store.js) — single source of truth.
@@ -533,7 +536,7 @@ function convertReturnCardToOrder(card, user_id) {
     merchant_display_name: card.merchant || '',
     normalized_merchant: normalizedMerchant,
     order_id: card.order_number || undefined,
-    purchase_date: card.order_date || now,
+    purchase_date,
     delivery_date: card.delivery_date || undefined,
     return_by_date: card.return_by_date || undefined,
     deadline_confidence: card.confidence || 'unknown',
@@ -546,7 +549,7 @@ function convertReturnCardToOrder(card, user_id) {
       : card.status === 'dismissed' ? 'dismissed'
       : 'active',
     source_email_ids: card.source_email_ids || [],
-    match_time: card.order_date || now,
+    match_time: purchase_date,
     created_at: card.created_at || now,
     updated_at: card.updated_at || now,
   };
@@ -924,7 +927,9 @@ async function scanPurchases(options = {}) {
         // upsertOrder() preserves user-initiated statuses (returned/dismissed)
         for (const card of chunkCards) {
           try {
-            const order = convertReturnCardToOrder(card, user_id);
+            // The chunk is sorted by date, so this is the order's first email.
+            const firstEmail = chunk.find(({ email_id }) => card.source_email_ids?.includes(email_id));
+            const order = convertReturnCardToOrder(card, user_id, firstEmail?.received_at);
             await upsertOrder(order);
             if (order.normalized_merchant) {
               affectedMerchants.add(order.normalized_merchant);
@@ -1037,8 +1042,8 @@ async function scanPurchases(options = {}) {
   // would incorrectly mark content that hasn't been body-fetched yet as
   // fully scanned.
   if (!stats.capped) {
-    const now = Date.now();
-    await updateLastScanState(now, now, window_days);
+    // From when the scan started: it has not seen what arrived since.
+    await updateLastScanState(Date.now(), startTime, window_days);
   }
 
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
