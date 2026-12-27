@@ -353,7 +353,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const result = await backfillEstimatedDeliveryDates();
           console.log('✅ Backfill complete:', result);
           // Also reset scan state so emails get reprocessed with new logic
-          await resetScanState();
+          await checkAllEmailsAgain();
           console.log('🔄 Scan state reset - emails will be reprocessed on next scan');
           sendResponse({ success: true, ...result });
         } catch (error) {
@@ -421,7 +421,7 @@ chrome.runtime.onInstalled.addListener((details) => {
       // Initial scan will be triggered by refresh system when Gmail is opened
     } else if (details.reason === 'update') {
       console.log(`📦 Reclaim updated to v${CONFIG.VERSION}`);
-      await resetScanState();
+      await checkAllEmailsAgain();
       console.log('🔄 Scan state reset — cards preserved, emails will be re-evaluated');
     }
   })();

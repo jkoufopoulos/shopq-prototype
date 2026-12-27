@@ -382,6 +382,23 @@ test('Gmail is recognised without permission to read the browsing history', asyn
     /^\{"gmailTabs":1,"focused":true,"scansFollowIt":true,"permissions":false\}$/, 'Gmail tab');
 });
 
+test('an update makes the next scan check all emails again', async (browser) => {
+  await browser.store({ last_scan_epoch_ms: Date.now(), backfill_complete: true });
+  const state = await browser.worker.evaluate(async () => {
+    refreshState.lastScanEnd = Date.now(); // as read from storage at startup
+    // Chrome reports an extension loaded by a test as installed, never as updated.
+    chrome.runtime.onInstalled.dispatch({ reason: 'update', previousVersion: '0.9.0' });
+    await pipelineResetComplete;
+    return {
+      stale: isLastScanStale(),
+      fullWindow: !(await getBackfillComplete()),
+      alarm: !!(await chrome.alarms.get(REFRESH_CONFIG.BACKFILL_ALARM_NAME)),
+    };
+  });
+  expectMatch(JSON.stringify(state),
+    /^\{"stale":true,"fullWindow":true,"alarm":true\}$/, 'after the update');
+});
+
 test('an error in our own code is not sent to the maker of InboxSDK', async (browser) => {
   const sidebar = await browser.openSidebar();
   await sidebar.settle(); // InboxSDK has loaded
