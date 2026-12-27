@@ -3,6 +3,8 @@
  * Handles popup UI interactions for Reclaim feature
  */
 
+watchForProblems('popup');
+
 // Update return counts display using local storage via background script
 async function updateReturnCounts() {
   try {
@@ -69,6 +71,33 @@ document.getElementById('scanEmails').addEventListener('click', async () => {
 document.getElementById('openSidebar').addEventListener('click', async () => {
   await openGmail();
   window.close();
+});
+
+// Copy report button - for telling us about a problem. Shows what it copied,
+// so that the user can see what they are about to share.
+document.getElementById('copyReport').addEventListener('click', async () => {
+  const btn = document.getElementById('copyReport');
+  const text = document.getElementById('reportText');
+  const message = document.getElementById('reportMessage');
+
+  btn.disabled = true;
+  try {
+    text.value = await createReport();
+    document.getElementById('reportCopied').classList.add('shown');
+    try {
+      await navigator.clipboard.writeText(text.value);
+      message.textContent = 'Copied. This is all of it. Paste it where you report the problem.';
+    } catch {
+      text.focus();
+      text.select();
+      message.textContent = "Couldn't copy it. Copy the selected text yourself.";
+    }
+  } catch (error) {
+    console.error('Failed to create the report:', error);
+    document.getElementById('statusMessage').textContent = "Couldn't create the report";
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 // Initialize theme

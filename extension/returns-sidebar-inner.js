@@ -95,6 +95,32 @@ function stopDateRefreshTimer() {
 }
 
 // =============================================================================
+// ACTIVITY RECORD — for the popup's "Copy report" button
+// =============================================================================
+
+watchForProblems('panel');
+
+/** Note what is on screen, so that a report can tell a blank panel from an empty list. */
+function noteWhatIsShown() {
+  const has = (selector) => !!listView.querySelector(selector);
+  const { active, expired } = getOrdersByStatus();
+  let view = 'empty';
+  if (has('.retry-btn')) view = 'error';
+  else if (has('.onboarding-scan')) view = 'scanning';
+  else if (has('.loading')) view = 'loading';
+  else if (ReclaimSidebar.state.visibleOrders.length > 0) view = 'orders';
+
+  recordPanel({
+    view,
+    active: active.length,
+    expired: expired.length,
+    returned: ReclaimSidebar.state.returnedOrders.length,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+}
+
+// =============================================================================
 // THEME TOGGLE
 // =============================================================================
 
@@ -117,6 +143,9 @@ const closeBtn = document.getElementById('close-btn');
 const refreshBtn = document.getElementById('refresh-btn');
 const refreshStatus = document.getElementById('refresh-status');
 // hideExpiredBtn removed - using accordion instead
+
+// Every view is drawn by replacing the content of the list.
+new MutationObserver(noteWhatIsShown).observe(listView, { childList: true });
 
 // =============================================================================
 // UTILITIES

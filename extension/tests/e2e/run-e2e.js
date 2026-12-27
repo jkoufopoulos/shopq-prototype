@@ -341,6 +341,54 @@ test('the popup says so when a scan could not check everything', async (browser)
   expectMatch(await page.innerText('#statusMessage'), /as many emails as it can today/, 'message');
 });
 
+test('Copy report copies what happened, and nothing about the orders', async (browser) => {
+  await browser.worker.evaluate(() => {
+    scanPurchases = async () => { throw new Error('Failed to extract email batch: 500 Zebra lamp'); };
+  });
+  await browser.store({
+    onboarding_completed: true,
+    orders_by_key: { Zebra: order('Zebra', { return_by_date: dateIn(3), item_summary: 'Zebra lamp' }) },
+  });
+  const sidebar = await browser.openSidebar();
+  await sidebar.showOrders(order('Zebra', { return_by_date: dateIn(3) }));
+  await sidebar.frame.evaluate(() => console.error('Zebra lamp', new TypeError('Zebra lamp')));
+  await browser.worker.evaluate(() => onManualRefresh().catch(() => {}));
+  await sidebar.settle();
+
+  const page = await browser.openPage('popup.html');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('#copyReport');
+  await page.waitForFunction(() => document.getElementById('reportMessage').textContent);
+  expectMatch(await page.innerText('#reportMessage'), /^Copied/, 'message');
+
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  expectMatch(await page.inputValue('#reportText'), /^Reclaim report/, 'shown');
+  expectMatch(report, /Reclaim 1\.0\.0, Chrome \d+, \w+/, 'versions');
+  expectMatch(report, /Background: running, no scan now/, 'background');
+  expectMatch(report, /Panel: showed 1 active, 0 expired, 0 returned at .*, size 380x700/, 'panel');
+  expectMatch(report, /Orders saved: 1 \(1 active/, 'orders');
+  expectMatch(report, /installed 1\.0\.0/, 'install');
+  expectMatch(report, /scan \(refresh button\), 60 days: failed, Error: Failed to extract email batch: 500/, 'scan');
+  expectMatch(report, /worker: Refresh SCAN_FAILED, .* at refresh\.js:\d+/, 'place in the code');
+  expectMatch(report, /panel: TypeError/, 'sidebar problem');
+  expectNoMatch(report, /zebra/i, 'private text');
+});
+
+test('Copy report works while the rest of Reclaim does not', async (browser) => {
+  const page = await browser.openPage('popup.html');
+  await page.evaluate(() => {
+    chrome.runtime.sendMessage = () => new Promise(() => {}); // never answers
+    navigator.clipboard.writeText = async () => { throw new Error('not allowed'); };
+  });
+  await page.click('#copyReport');
+  await page.waitForFunction(() => document.getElementById('reportMessage').textContent);
+
+  expectMatch(await page.innerText('#reportMessage'), /Copy the selected text/, 'message');
+  expectMatch(await page.inputValue('#reportText'), /Background: did not answer/, 'background');
+  const selected = await page.evaluate(() => getSelection().toString().length);
+  expectMatch(String(selected), /^[1-9]\d+$/, 'selected text');
+});
+
 test('a return due soon shows a notification and a count on the toolbar icon', async (browser) => {
   await browser.store({ orders_by_key: { a: order('Nike', { return_by_date: dateIn(2) }) } });
 
@@ -397,6 +445,11 @@ test('an update makes the next scan check all emails again', async (browser) => 
   });
   expectMatch(JSON.stringify(state),
     /^\{"stale":true,"fullWindow":true,"alarm":true\}$/, 'after the update');
+
+  const page = await browser.openPage('popup.html');
+  await page.click('#copyReport');
+  await page.waitForFunction(() => document.getElementById('reportText').value);
+  expectMatch(await page.inputValue('#reportText'), /updated to 1\.0\.0/, 'report');
 });
 
 test('an error in our own code is not sent to the maker of InboxSDK', async (browser) => {
