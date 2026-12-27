@@ -418,6 +418,7 @@ async function runAllTests() {
     'email-loss.test.js',
     'cancelled-mail.test.js',
     'older-orders.test.js',
+    'realistic-emails.test.js',
     'reminders.test.js',
     'dates.test.js',
   ];

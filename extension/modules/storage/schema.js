@@ -34,6 +34,7 @@
  * @property {string} [delivery_date] - ISO date string (actual confirmed delivery)
  * @property {string} [estimated_delivery_date] - ISO date string (estimated/expected delivery from order email)
  * @property {number} [return_window_days] - Days allowed for return
+ * @property {boolean} [return_by_date_entered] - The user entered return_by_date
  * @property {string} [explicit_return_by_date] - ISO date if explicitly stated
  * @property {string} [return_by_date] - Computed return deadline (ISO date)
  * @property {DeadlineConfidence} deadline_confidence - Confidence level

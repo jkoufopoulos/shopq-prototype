@@ -66,6 +66,12 @@ class ReturnCard(BaseModel):
     currency: str = Field(default="USD")
     order_date: datetime | None = Field(default=None)
     delivery_date: datetime | None = Field(default=None)
+    delivered: bool = Field(
+        default=False, description="Whether delivery_date is when it arrived, not an estimate"
+    )
+    return_window_days: int | None = Field(
+        default=None, description="Days to return it, if an email says so"
+    )
     return_by_date: datetime | None = Field(default=None)
     return_portal_link: str | None = Field(
         default=None, description="URL to merchant return portal"

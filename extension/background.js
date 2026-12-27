@@ -386,6 +386,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           order.return_by_date = message.return_by_date;
           // Set confidence to 'exact' since user explicitly set it
           order.deadline_confidence = 'exact';
+          // So that no email replaces it
+          order.return_by_date_entered = true;
           // Save the updated order
           const updatedOrder = await upsertOrder(order);
           sendResponse({ success: true, order: updatedOrder });

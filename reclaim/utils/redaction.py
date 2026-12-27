@@ -82,6 +82,14 @@ def redact_pii(text: str | None, max_length: int = 500) -> str:
         text,
         flags=re.IGNORECASE,
     )
+    # "1190 19th St NW", "35 W 4th St", "77 Old Mill Avenue"
+    text = re.sub(
+        r"\b\d{1,6}\s+(?:[NSEW]{1,2}\.?\s+)?"
+        r"(?:\d{1,3}(?i:st|nd|rd|th)|(?:[A-Z][\w.'-]*\s+)?[A-Z][\w.'-]*)"
+        r"\s+(?i:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln)\b\.?(?:\s+[NSEW]{1,2}\b)?",
+        "[ADDRESS]",
+        text,
+    )
 
     # Zip codes (US)
     text = re.sub(r"\b\d{5}(?:-\d{4})?\b", "[ZIP]", text)

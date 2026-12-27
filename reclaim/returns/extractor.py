@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,13 +23,12 @@ import yaml
 from reclaim.config import (
     GENERIC_ITEM_SUMMARY_PHRASES,
     LLM_MAX_WORKERS,
-    PIPELINE_DEFAULT_RETURN_DAYS,
     PIPELINE_MIN_BODY_CHARS,
 )
 from reclaim.infrastructure.llm_budget import check_budget, record_llm_call
 from reclaim.observability.logging import describe_error, get_logger
 from reclaim.observability.telemetry import counter, log_event
-from reclaim.returns.field_extractor import ReturnFieldExtractor
+from reclaim.returns.field_extractor import UNNAMED_ITEM, ReturnFieldExtractor
 from reclaim.returns.filters import MerchantDomainFilter
 from reclaim.returns.models import ReturnCard, ReturnConfidence
 from reclaim.returns.returnability_classifier import (
@@ -41,6 +40,7 @@ from reclaim.returns.types import (
     ExtractionStage,
     RetryReason,
 )
+from reclaim.utils.email_text import hide_customer, may_point_to_html, readable_text
 from reclaim.utils.html import html_to_text
 from reclaim.utils.redaction import redact
 
@@ -211,6 +211,7 @@ class ReturnableReceiptExtractor:
         body: str,
         received_at: datetime | None = None,
         body_html: str | None = None,
+        customer_name: str | None = None,
     ) -> ExtractionResult:
         """
         Extract return card from email if it's a returnable purchase.
@@ -225,6 +226,7 @@ class ReturnableReceiptExtractor:
             body: Email body text
             received_at: When email was received
             body_html: Raw HTML body (used as fallback when body is empty)
+            customer_name: The user's name, to keep it from the AI
 
         Returns:
             ExtractionResult with success=True and card if returnable,
@@ -236,9 +238,22 @@ class ReturnableReceiptExtractor:
             - Increments telemetry counters
         """
         # Convert HTML body to text when plain-text body is empty or boilerplate
-        if body_html and _is_body_boilerplate(body):
+        readable = readable_text(body)
+        if body_html and _is_body_boilerplate(readable):
             body = html_to_text(body_html)
+            readable = readable_text(body)
             logger.info("Converted HTML body to text (%d chars)", len(body))
+        elif body_html and may_point_to_html(readable):
+            # Added, not replaced: "view in your browser" is also in emails whose text
+            # is complete, and whose HTML may be nothing but pictures.
+            body = f"{body}\n\n{html_to_text(body_html)}"
+            readable = readable_text(body)
+            logger.info("Added HTML body to text (%d chars)", len(body))
+
+        # What the AI gets to see. The rules below look at the original, for the
+        # links and because the filter's word list was made for it.
+        ai_subject = hide_customer(subject, customer_name)
+        ai_body = hide_customer(readable, customer_name)
 
         counter("returns.extraction.started")
         logger.debug("EXTRACTION START: subject='%s' from='%s'", subject, from_address)
@@ -289,8 +304,8 @@ class ReturnableReceiptExtractor:
         # =========================================================
         returnability = self.returnability_classifier.classify(
             from_address=from_address,
-            subject=subject,
-            snippet=body[:2000] if body else "",
+            subject=ai_subject,
+            snippet=ai_body[:2000],
         )
 
         # SCALE-001: Record classifier LLM call
@@ -319,10 +334,11 @@ class ReturnableReceiptExtractor:
         record_llm_call(user_id, "extractor")
         fields = self.field_extractor.extract(
             from_address=from_address,
-            subject=subject,
-            body=body,
+            subject=ai_subject,
+            body=ai_body,
             merchant_domain=filter_result.domain,
             received_at=received_at,
+            original=(subject, body),
         )
 
         counter("returns.extraction.passed_extractor")
@@ -391,6 +407,8 @@ class ReturnableReceiptExtractor:
             currency=fields.currency,
             order_date=fields.order_date,
             delivery_date=fields.delivery_date,
+            delivered=fields.delivered,
+            return_window_days=fields.return_window_days,
             return_by_date=fields.return_by_date,
             return_portal_link=fields.return_portal_link,
             shipping_tracking_link=fields.tracking_link,
@@ -403,6 +421,7 @@ class ReturnableReceiptExtractor:
         self,
         user_id: str,
         email: dict[str, Any],
+        customer_name: str | None = None,
     ) -> ExtractionResult:
         """
         Process a single email, converting any exception into a failed
@@ -423,6 +442,7 @@ class ReturnableReceiptExtractor:
                 body=email.get("body", ""),
                 received_at=email.get("received_at"),
                 body_html=email.get("body_html"),
+                customer_name=customer_name,
             )
         except Exception as e:
             logger.error("Failed to process an email: %s", describe_error(e))
@@ -441,6 +461,7 @@ class ReturnableReceiptExtractor:
         self,
         user_id: str,
         emails: list[dict[str, Any]],
+        customer_name: str | None = None,
     ) -> list[ExtractionResult]:
         """
         Process a batch of emails and deduplicate results.
@@ -460,6 +481,7 @@ class ReturnableReceiptExtractor:
                     - body: Body text
                     - body_html: Optional HTML body (fallback when body is empty)
                     - received_at: Optional datetime
+            customer_name: The user's name, to keep it from the AI
 
         Returns:
             List of ExtractionResult for each email (deduplicated), in the
@@ -469,7 +491,7 @@ class ReturnableReceiptExtractor:
         with ThreadPoolExecutor(max_workers=LLM_MAX_WORKERS) as executor:
             results = list(
                 executor.map(
-                    lambda email: self._process_one_email(user_id, email),
+                    lambda email: self._process_one_email(user_id, email, customer_name),
                     emails,
                 )
             )
@@ -516,6 +538,48 @@ class ReturnableReceiptExtractor:
             score += 1
         return score
 
+    def _fill_from_siblings(self, card: ReturnCard, siblings: list[ReturnCard]) -> None:
+        """Complete a card with what the other emails about the same order say.
+
+        Each email knows only a part: the confirmation has the policy, and an
+        estimate of the delivery date that the delivery email replaces. Where
+        two emails disagree, the earlier deadline counts: too early beats too
+        late, and the result doesn't depend on which email comes first.
+        """
+        cards = [card, *siblings]
+
+        if card.item_summary == UNNAMED_ITEM:
+            card.item_summary = next(
+                (c.item_summary for c in siblings if c.item_summary != UNNAMED_ITEM), UNNAMED_ITEM
+            )
+        card.order_date = min((c.order_date for c in cards if c.order_date), default=None)
+        card.return_window_days = min(
+            (c.return_window_days for c in cards if c.return_window_days), default=None
+        )
+        arrivals = [c.delivery_date for c in cards if c.delivered and c.delivery_date]
+        estimates = [c.delivery_date for c in cards if c.delivery_date]
+        card.delivered = bool(arrivals)
+        card.delivery_date = min(arrivals or estimates, default=None)
+
+        exact = [c for c in cards if c.confidence == ReturnConfidence.EXACT and c.return_by_date]
+        if exact:
+            card.return_by_date = min(c.return_by_date for c in exact if c.return_by_date)
+            card.confidence = ReturnConfidence.EXACT
+            return
+
+        card_deadline, confidence = self.field_extractor._compute_return_by_date(
+            explicit_return_by=None,
+            order_date=card.order_date,
+            delivery_date=card.delivery_date,
+            merchant_domain=(card.merchant_domain or "").lower(),
+            return_window_days=card.return_window_days,
+        )
+        if card_deadline is None:
+            # No date to count from. Each email was counted from the day it was sent.
+            card_deadline = min((c.return_by_date for c in cards if c.return_by_date), default=None)
+            confidence = ReturnConfidence.ESTIMATED if card_deadline else card.confidence
+        card.return_by_date, card.confidence = card_deadline, confidence
+
     def _deduplicate_results(self, results: list[ExtractionResult]) -> list[ExtractionResult]:
         """Deduplicate extraction results in three passes.
 
@@ -525,8 +589,8 @@ class ReturnableReceiptExtractor:
         Pass 3: Merge cards without order numbers into their merchant's group
                 when there's exactly one group for that merchant (unambiguous).
 
-        For each group, keeps the richest card and merges source_email_ids
-        and missing dates from siblings.
+        For each group, keeps the richest card and completes it from the others
+        (see _fill_from_siblings).
         """
         successful = [r for r in results if r.success and r.card]
         non_successful = [r for r in results if not r.success or not r.card]
@@ -655,31 +719,7 @@ class ReturnableReceiptExtractor:
                         seen.add(eid)
             card.source_email_ids = all_email_ids
 
-            # Fill missing dates from siblings
-            had_delivery_date = card.delivery_date is not None
-            for r in group[1:]:
-                assert r.card is not None  # guaranteed by filter above
-                sibling = r.card
-                if not card.order_date and sibling.order_date:
-                    card.order_date = sibling.order_date
-                if not card.delivery_date and sibling.delivery_date:
-                    card.delivery_date = sibling.delivery_date
-                if not card.return_by_date and sibling.return_by_date:
-                    card.return_by_date = sibling.return_by_date
-                    card.confidence = sibling.confidence
-
-            # If we gained a delivery_date from a sibling that the winner
-            # didn't have, recompute return_by_date using merchant rules
-            # so the date is anchored on actual delivery, not received_at.
-            if not had_delivery_date and card.delivery_date:
-                merchants = self.merchant_rules.get("merchants", {})
-                domain = (card.merchant_domain or "").lower()
-                rule = merchants.get(domain) or merchants.get("_default")
-                if rule:
-                    days = rule.get("days", PIPELINE_DEFAULT_RETURN_DAYS)
-                    card.return_by_date = card.delivery_date + timedelta(days=days)
-                    card.confidence = ReturnConfidence.ESTIMATED
-                    logger.info("Dedup: recomputed return_by from sibling delivery_date")
+            self._fill_from_siblings(card, [r.card for r in group[1:] if r.card])
 
             logger.info("Dedup: merged %d cards of one order", len(group))
             deduped.append(winner)

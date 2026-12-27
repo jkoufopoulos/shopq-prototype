@@ -154,7 +154,8 @@ async function computeReturnByDate(order) {
   // Look up the merchant rule once so the anchor preference and window days
   // used together are always consistent with each other (not two
   // independent lookups that could each pick a different source).
-  const rule = order.return_window_days ? null : await getMerchantReturnRule(order);
+  // A window from an email still counts from the date that the store uses.
+  const rule = await getMerchantReturnRule(order);
   const { anchor_date, anchor_type } = getAnchorDate(order, rule?.anchor);
   const window_days = order.return_window_days || rule?.days || null;
 
