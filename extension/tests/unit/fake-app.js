@@ -8,6 +8,7 @@
  */
 
 const REAL_CONFIG = require('../../modules/shared/config.js');
+const { loadModuleFunctions } = require('./load-module.js');
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -145,12 +146,13 @@ function makeApp({ config = {} } = {}) {
      */
     receive(id, {
       ageMs = HOUR,
+      from = 'Shop <orders@shop.example>',
       subject = `Order ${id}`,
       body = `Your order ${id} is confirmed.`,
       html = null,
       purchase = true,
     } = {}) {
-      gmail.messages.push({ id, date: clock.now - ageMs, subject, body, html, purchase });
+      gmail.messages.push({ id, date: clock.now - ageMs, from, subject, body, html, purchase });
       return id;
     },
     receiveMany(count, prefix = 'msg') {
@@ -207,7 +209,7 @@ function makeApp({ config = {} } = {}) {
         mimeType: 'multipart/alternative',
         headers: [
           { name: 'Subject', value: message.subject },
-          { name: 'From', value: 'Shop <orders@shop.example>' },
+          { name: 'From', value: message.from },
         ],
         parts,
       },

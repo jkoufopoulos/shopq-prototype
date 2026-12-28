@@ -71,6 +71,28 @@ class TestMerchantDomainFilter:
         assert not result.is_candidate
         assert result.reason == "blocklist" or result.reason.startswith("grocery_food:")
 
+    @pytest.mark.parametrize(
+        ("sender", "subject", "is_candidate"),
+        [
+            ("orders@freepeople.com", "Shipped: Wildflowers Mini Dress", True),
+            ("orders@petalstreet.example", "Your order of Pressed Flowers Midi Dress", True),
+            ("orders@sephora.com", "Order confirmed: Bouquet Eau de Parfum", True),
+            ("orders@freepeople.com", "Shipped: Freshly Picked Tee, Softday Short", True),
+            ("auto-confirm@amazon.com", "Ordered: 2 items: Vitamins, Swimwear", True),
+            ("auto-confirm@amazon.com", "Ordered: 3 items: Snack Bowls, Protein Shaker", True),
+            ("orders@1800flowers.com", "Your order is confirmed", False),
+            ("orders@ftd.com", "Your order is confirmed", False),
+            ("orders@freshly.com", "Your order is confirmed", False),
+            ("orders@corner.example", "Your grocery order is confirmed", False),
+        ],
+    )
+    def test_the_name_of_a_product_is_not_a_reason_to_reject(
+        self, filter, sender, subject, is_candidate
+    ):
+        """Clothes are called "Wildflowers" and "Bouquet", and orders can be mixed."""
+        result = filter.filter(from_address=sender, subject=subject, snippet="")
+        assert result.is_candidate == is_candidate
+
     def test_allowlist_amazon(self, filter):
         """Amazon should be in allowlist (from merchant_rules.yaml)."""
         result = filter.filter(
@@ -206,6 +228,33 @@ class TestReturnFieldExtractor:
             subject="Your purchase",
         )
         assert result.get("order_number") == "ABC-12345"
+
+    @pytest.mark.parametrize(
+        ("subject", "body", "expected"),
+        [
+            ("Thanks!", "ORDER NO. #902099465521", "902099465521"),
+            ("Thanks!", "Order No: 51187", "51187"),
+            ("Thanks!", "Order ID 51187", "51187"),
+            ("On its way", "Good news! Order 53553265397 has shipped.", "53553265397"),
+            ("On its way", "Your order R438627689 is on its way.", "R438627689"),
+            ("Order SR-2549", "Thank you!", "SR-2549"),
+            ("Your order 51187 has been canceled", "", "51187"),
+            # The first match is an ordinary word. The number comes later.
+            ("Thanks!", "Your order number below. Order #51187", "51187"),
+            ("Thanks!", "This order no longer ships today. Order No. 51187", "51187"),
+            # Not order numbers
+            ("Thanks!", "Need help with your order? Call 8005550148", None),
+            ("Thanks!", "To order 8005550148 is the number to call", None),
+            ("Thanks!", "The best of our order 2026 collection", None),
+            ("Thanks!", "Your order 12/20/2026 has shipped", None),
+            ("Thanks!", "Free shipping on every order 100.00 and up", None),
+            ("Thanks!", "Reorder 12345 more", None),
+        ],
+    )
+    def test_extract_order_number_wordings(self, extractor, subject, body, expected):
+        """Gemini can't help with these: many look like phone numbers and are hidden from it."""
+        fields = extractor._extract_with_rules(body=body, subject=subject)
+        assert fields.get("order_number") == expected
 
     def test_extract_tracking_link(self, extractor):
         """Test tracking link extraction."""
@@ -409,7 +458,7 @@ class TestReturnFieldExtractor:
             ("[PHONE]8", "Bestellnummer: (53512345678)", "53512345678"),
             ("2026/[ZIP]", "Order No. 2026/12345", "2026/12345"),
             ("2026/1234", "Order No. 2026/1234", "2026/1234"),
-            ("[PHONE]", "Your order 2233445566 shipped. Call 8005550148", None),
+            ("[PHONE]", "Your order 2233445566 shipped. Call 8005550148", "2233445566"),
             ("[PHONE]", "Need help with your order? +18005550148", None),
             ("[PHONE]8", "Order 53512345678. " + "9" * 100_000, "53512345678"),
             ("[PHONE]8", "Your orders 53512345678 and 53598765438", None),
@@ -439,6 +488,35 @@ class TestReturnFieldExtractor:
         )
 
         assert fields.order_number == expected
+
+    @pytest.mark.parametrize(
+        ("subject", "expected"),
+        [
+            ("Ordered: 2 items: Dresses, Tops", "Dresses, Tops"),
+            ("Shipped: 5 items: Tops, Hosiery, and more", "Tops, Hosiery, and more"),
+            ("Delivered: 1 item: Swimwear", "Swimwear"),
+            ("Your order of 2 items has shipped", "Purchase"),
+        ],
+    )
+    def test_an_order_without_names_is_called_by_its_categories(
+        self, extractor, monkeypatch, subject, expected
+    ):
+        """Amazon's emails name only categories. Ten orders called "Purchase" tell nothing."""
+        monkeypatch.setenv("RECLAIM_USE_LLM", "true")
+        monkeypatch.setattr(
+            extractor,
+            "_extract_with_llm",
+            lambda *_args, **_kwargs: {"merchant_name": "Amazon", "item_summary": None},
+        )
+
+        fields = extractor.extract(
+            from_address="auto-confirm@amazon.com",
+            subject=subject,
+            body="Order # 112-5550101-0000101",
+            merchant_domain="amazon.com",
+        )
+
+        assert fields.item_summary == expected
 
     def test_llm_real_product_name_passes_through_unchanged(self, extractor, monkeypatch):
         """Sanity check: when the LLM finds a real product name, it must
@@ -720,7 +798,7 @@ class TestDeduplication:
         )
         return ExtractionResult(success=True, card=card, stage_reached="complete")
 
-    def test_pass3_does_not_merge_multiple_ungrouped_cards(self, extractor):
+    def test_ungrouped_cards_do_not_join_an_order(self, extractor):
         """Multiple no-order# cards from same merchant should NOT merge into one group.
 
         Regression test for GitHub issue #4: cross-order merge bug.
@@ -742,18 +820,31 @@ class TestDeduplication:
         assert "Lint Roller" in items
         assert "Peanut Trimmer" in items
 
-    def test_pass3_merges_single_ungrouped_card(self, extractor):
-        """A single no-order# card should merge into the merchant's only group."""
+    def test_a_card_without_a_number_is_left_to_the_extension(self, extractor):
+        """The store's other order of a wireless mouse may be in another batch.
+
+        Only the extension knows all orders, so it decides (resolution.js).
+        """
         r1 = self._make_result("amazon.com", "112-111-111", "Wireless Mouse", "msg_1")
         r2 = self._make_result("amazon.com", None, "Wireless Mouse", "msg_2")
 
         results = extractor._deduplicate_results([r1, r2])
-        successful = [r for r in results if r.success]
 
-        # Should merge into one card since only one ungrouped card
-        assert len(successful) == 1
-        assert "msg_1" in successful[0].card.source_email_ids
-        assert "msg_2" in successful[0].card.source_email_ids
+        assert [r.card.source_email_ids for r in results] == [["msg_1"], ["msg_2"]]
+
+    def test_two_shops_can_use_the_same_short_number(self, extractor):
+        """Every small shop has an order 1187."""
+        r1 = self._make_result("thistle.example", "1187", "Linen Dress", "msg_1")
+        r2 = self._make_result("bramble.example", "1187", "Linen Skirt", "msg_2")
+
+        assert len(extractor._deduplicate_results([r1, r2])) == 2
+
+    def test_a_shop_can_write_from_two_addresses(self, extractor):
+        r1 = self._make_result("thistle.example", "1187", "Linen Dress", "msg_1")
+        r2 = self._make_result("shopifyemail.com", "1187", "Linen Dress", "msg_2")
+        r2.card.merchant = "thistle"
+
+        assert len(extractor._deduplicate_results([r1, r2])) == 1
 
     def test_pass1_groups_by_merchant_and_order(self, extractor):
         """Cards with same merchant+order should merge."""

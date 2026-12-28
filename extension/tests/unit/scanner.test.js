@@ -2,7 +2,6 @@
  * Smoke Tests for Scanner (scanner.js)
  *
  * Tests pure functions that don't require Chrome APIs or network access:
- * - extractOrderNumber
  * - normalizeMerchantDomain
  * - generateOrderKey
  */
@@ -71,60 +70,6 @@ function makeScanFetchMock({ messageIds, behaviors, searchCalls }) {
     return { ok: false, status: 404, json: async () => ({ error: { errors: [{ reason: 'notFound' }], code: 404 } }) };
   };
 }
-
-// ============================================================
-// extractOrderNumber
-// ============================================================
-
-describe('Scanner - extractOrderNumber', () => {
-  it('extracts Amazon order number (3-7-7)', () => {
-    assertEqual(
-      scanner.extractOrderNumber('Your order 123-4567890-1234567 has shipped'),
-      '123-4567890-1234567',
-      'Amazon format'
-    );
-  });
-
-  it('extracts Order # format', () => {
-    assertEqual(
-      scanner.extractOrderNumber('Order #ABC-12345 confirmed'),
-      'ABC-12345',
-      'Order # format'
-    );
-  });
-
-  it('extracts Order #: format', () => {
-    assertEqual(
-      scanner.extractOrderNumber('Order #: WMT-98765 is on its way'),
-      'WMT-98765',
-      'Order #: format'
-    );
-  });
-
-  it('extracts Confirmation # format', () => {
-    assertEqual(
-      scanner.extractOrderNumber('Confirmation #CONF-555'),
-      'CONF-555',
-      'Confirmation # format'
-    );
-  });
-
-  it('returns null for no order number', () => {
-    assertEqual(
-      scanner.extractOrderNumber('Thank you for your purchase'),
-      null,
-      'No order number'
-    );
-  });
-
-  it('returns null for null input', () => {
-    assertEqual(scanner.extractOrderNumber(null), null, 'Null input');
-  });
-
-  it('returns null for empty string', () => {
-    assertEqual(scanner.extractOrderNumber(''), null, 'Empty string');
-  });
-});
 
 // ============================================================
 // normalizeMerchantDomain
@@ -203,25 +148,21 @@ describe('Scanner - generateOrderKey', () => {
     );
   });
 
-  it('extracts order number from item_summary as fallback', () => {
-    const card = {
-      merchant_domain: 'amazon.com',
-      item_summary: 'Your order 111-2222222-3333333 shipped',
-    };
-    assertEqual(
-      scanner.generateOrderKey(card),
-      'amazon.com::111-2222222-3333333',
-      'Extracted from item_summary'
-    );
-  });
-
-  it('falls back to item hash when no order number', () => {
-    const card = {
+  it('keeps two orders of the same item apart when the email shows no number', () => {
+    const [first, second, again] = ['msg-1', 'msg-2', 'msg-1'].map((id) => scanner.generateOrderKey({
       merchant_domain: 'target.com',
       item_summary: 'Nike Air Max Running Shoes',
-    };
-    const key = scanner.generateOrderKey(card);
-    assert(key.startsWith('target.com::item::'), 'Uses item hash fallback');
+      source_email_ids: [id],
+    }));
+    assert(first !== second, 'Two emails');
+    assertEqual(first, again, 'The same email, read again');
+  });
+
+  it('does not take a word of the item for an order number', () => {
+    const key = scanner.generateOrderKey({
+      merchant_domain: 'target.com', item_summary: 'Clear case for iPhone15', source_email_ids: ['msg-1'],
+    });
+    assert(!key.includes('IPHONE15'), key);
   });
 
   it('falls back to card.id when nothing else available', () => {

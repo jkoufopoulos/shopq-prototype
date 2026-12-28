@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,8 +33,8 @@ def question_hash(prompt: str, system_instruction: str | None, response_schema: 
     return hashlib.sha256(asked.encode()).hexdigest()[:20]
 
 
-def saved_answers() -> dict[str, str]:
-    return json.loads(ANSWERS.read_text())["answers"] if ANSWERS.exists() else {}
+def saved_answers(file: Path = ANSWERS) -> dict[str, str]:
+    return json.loads(file.read_text())["answers"] if file.exists() else {}
 
 
 def replay(answers: dict[str, str]) -> AskAI:
@@ -44,24 +45,35 @@ def replay(answers: dict[str, str]) -> AskAI:
     return ask
 
 
-def run(ask: AskAI, batches: list[list[Email]]) -> list[dict]:
-    """The server's response to each batch, without what differs on every run."""
+@contextmanager
+def answered_by(ask: AskAI) -> Iterator[None]:
+    with (
+        patch("reclaim.llm.retry.call_llm", ask),
+        patch.dict("os.environ", {"RECLAIM_USE_LLM": "true"}),
+        # One shopper's whole history is more than the server allows in a day.
+        patch("reclaim.returns.extractor.record_llm_call"),
+    ):
+        yield
+
+
+def send(batch: list[Email]) -> dict:
+    """The server's response to one batch of emails."""
     # Not the whole app, whose rate limiter would count these requests.
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("dana", EMAIL, NAME)
-    client = TestClient(app)
+    emails = [email.as_request() for email in batch]
+    response = TestClient(app).post("/api/extract", json={"emails": emails})
+    response.raise_for_status()
+    return response.json()
 
+
+def run(ask: AskAI, batches: list[list[Email]]) -> list[dict]:
+    """The server's response to each batch, without what differs on every run."""
     responses = []
-    with (
-        patch("reclaim.llm.retry.call_llm", ask),
-        patch.dict("os.environ", {"RECLAIM_USE_LLM": "true"}),
-    ):
+    with answered_by(ask):
         for batch in batches:
-            emails = [email.as_request() for email in batch]
-            response = client.post("/api/extract", json={"emails": emails})
-            response.raise_for_status()
-            responses.append(response.json())
+            responses.append(send(batch))
             failed = [r["email_id"] for r in responses[-1]["results"] if r["retry_reason"]]
             assert not failed, (
                 f"No answer from the AI for {', '.join(failed)}. If it is asked something new "

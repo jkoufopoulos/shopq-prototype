@@ -197,18 +197,24 @@ class ReturnFieldExtractor:
     Combines LLM extraction with rules-based computation for return_by_date.
     """
 
-    # Regex patterns for common fields
+    # Regex patterns for common fields. The first match that has a digit counts.
     ORDER_NUMBER_PATTERNS = [
         # Amazon-specific format (most specific, check first)
         r"#([0-9]{3}-[0-9]{7}-[0-9]{7})",
-        # "ORDER NUMBER [#51596895]" or "Order Number: ABC123"
-        r"(?:order|confirmation)\s+number\s*:?\s*\[?#?\s*([A-Z0-9][-A-Z0-9]{3,24})",
+        # "ORDER NUMBER [#51596895]", "Order No. #51187" or "Order ID: ABC123". Of
+        # "2026/12345" this would only get the year.
+        r"(?:order|confirmation)\s+(?:number|num|no|id)\b\.?\s*:?\s*\[?#?\s*"
+        r"([A-Z0-9][-A-Z0-9]{3,24})\b(?!/)",
         # "Order #ABC123" or "Order #: ABC123" (requires # delimiter)
         r"order\s*#\s*:?\s*([A-Z0-9][-A-Z0-9]{3,24})",
         # "Confirmation #ABC123" or "Confirmation: ABC123"
         r"confirmation\s*[#:]\s*([A-Z0-9][-A-Z0-9]{3,24})",
         # "Trans: 67082" or "Transaction #67082"
         r"trans(?:action)?\s*[#:]\s*([A-Z0-9][-A-Z0-9]{3,24})",
+        # "Your order 53553265397 has shipped". Not a phone number ("to order 800…"),
+        # a year, a date or an amount.
+        r"(?<!to )\border\s+(?!20\d\d\b|\d{1,4}-\d{1,2}-\d{1,4}\b)"
+        r"((?=(?:[A-Z-]*\d){4})[A-Z0-9][-A-Z0-9]{3,24})\b(?![/.,]\d)",
         # "Updated Shipping Address for 1P8QCX0" — order number after "for"
         r"(?:for|regarding|re:?)\s+#?\s*([A-Z0-9][-A-Z0-9]{4,24})\s*$",
     ]
@@ -405,6 +411,10 @@ class ReturnFieldExtractor:
         # two can't silently disagree on what counts as "generic" again).
         if item_summary.strip().rstrip(".!").lower() in GENERIC_ITEM_SUMMARY_PHRASES:
             item_summary = UNNAMED_ITEM
+        if item_summary == UNNAMED_ITEM:
+            # Amazon names only categories: "Ordered: 5 items: Tops, Hosiery, and more"
+            categories = re.match(r"\w+:? \d+ items?: (.{1,120})$", subject.strip())
+            item_summary = categories.group(1) if categories else UNNAMED_ITEM
 
         # Dates - prefer explicit, then LLM, then rules
         order_date = self._parse_date(llm_fields.get("order_date"))
@@ -448,7 +458,7 @@ class ReturnFieldExtractor:
             return_by_date=return_by_date,
             return_confidence=return_confidence,
             order_number=(
-                self._validate_order_number(rules_fields.get("order_number"))
+                rules_fields.get("order_number")
                 or self._validate_order_number(
                     self._unmask_order_number(
                         llm_fields.get("order_number"), f"{original_subject}\n{original_body}"
@@ -478,11 +488,14 @@ class ReturnFieldExtractor:
         result = {}
 
         # Order number
-        for pattern in self.ORDER_NUMBER_PATTERNS:
-            match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
-            if match:
-                result["order_number"] = match.group(1).upper()
-                break
+        candidates = (
+            self._validate_order_number(match.group(1).upper())
+            for pattern in self.ORDER_NUMBER_PATTERNS
+            for match in re.finditer(pattern, text, re.IGNORECASE | re.MULTILINE)
+        )
+        order_number = next(filter(None, candidates), None)
+        if order_number:
+            result["order_number"] = order_number
 
         # Tracking link
         for pattern in self.TRACKING_LINK_PATTERNS:

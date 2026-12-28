@@ -29,6 +29,12 @@ Email processing follows a fixed cost-optimization pattern:
 
 Never bypass stages. See `reclaim/returns/extractor.py` for orchestration.
 
+### Which order an email is about
+The server only joins emails with the same order number, within one batch. Everything else is up to
+the extension, which knows all orders: `resolveMatchingOrder()` in
+`extension/modules/storage/resolution.js` is the only place with rules for this. A wrong match hides
+an order, a missed one only shows it twice, so when in doubt it doesn't match.
+
 ### Module Import Convention
 Always use explicit `reclaim.*` imports for Docker compatibility:
 ```python
@@ -155,9 +161,11 @@ PYTHONPATH=. RECLAIM_USE_LLM=false pytest reclaim/tests/test_extraction_pipeline
 
 Note: the repo-root `tests/` directory holds eval scripts (`tests/eval/`), not pytest tests.
 
-`tests/eval/realistic_emails.py` has made-up emails that are as messy as real ones. The server
-and extension tests replay the AI's saved answers to them. If a prompt, the model or the email
-clean-up changes, those tests fail until the answers are recorded again with the live AI:
+`tests/eval/realistic_emails.py` has made-up emails that are as messy as real ones, and
+`tests/eval/clothes_emails.py` two months of someone who buys a lot of clothes, many of them nearly
+the same. The server and extension tests replay the AI's saved answers to them. If a prompt, the
+model or the email clean-up changes, those tests fail until the answers are recorded again with the
+live AI (only new questions are asked; `--all` asks everything again):
 
 ```bash
 PYTHONPATH=. python tests/eval/record_realistic.py   # then read the diff

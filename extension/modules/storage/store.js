@@ -271,8 +271,15 @@ async function findOrderByTracking(tracking_number) {
 
 // resolveMatchingOrder() is provided by resolution.js (loaded earlier via importScripts)
 
-/** What the backend calls an order if the email doesn't say what was bought. */
-const UNNAMED_ITEM = 'Purchase';
+/**
+ * What two records of one order say was bought. The confirmation has every item
+ * with its size and color, a later email maybe only the name of one of them.
+ */
+function fullerItemSummary(order, other) {
+  const [text, otherText] = [order, other].map(({ item_summary }) =>
+    (item_summary === UNNAMED_ITEM ? '' : item_summary || ''));
+  return (otherText.length > text.length ? otherText : text) || order.item_summary || other.item_summary;
+}
 
 /** The earlier of two ISO dates, either of which can be missing. */
 function earlierDate(a, b) {
@@ -355,23 +362,24 @@ async function upsertOrder(order) {
   ]);
 
   // Decrypted in full: entity resolution below compares plaintext
-  // order_id/tracking_number across every same-merchant candidate, not
-  // just the single entry this call ends up writing.
+  // order_id/tracking_number across every stored order, not just the single
+  // entry this call ends up writing.
   const orders = await _decryptOrdersMap(result[STORAGE_KEYS.ORDERS_BY_KEY] || {});
   const orderIdIndex = result[STORAGE_KEYS.ORDER_KEY_BY_ORDER_ID] || {};
   const trackingIndex = result[STORAGE_KEYS.ORDER_KEY_BY_TRACKING] || {};
   const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
 
   // Before the matching below, which keeps cancelled orders apart from new ones
-  const cancelledIds = result[STORAGE_KEYS.CANCELLED_ORDER_IDS] || [];
-  if (order.order_status === ORDER_STATUS.ACTIVE && cancelledIds.includes(order.order_id)) {
+  const cancelled = (result[STORAGE_KEYS.CANCELLED_ORDER_IDS] || [])
+    .map((entry) => (typeof entry === 'string' ? { order_id: entry } : entry));
+  if (order.order_status === ORDER_STATUS.ACTIVE && cancelled.some((entry) => isSameNumber(entry, order))) {
     order.order_status = ORDER_STATUS.CANCELLED;
   }
 
   // Entity resolution: if this order_key doesn't exist in storage,
   // check if it matches an existing order under a different key
   if (!orders[order.order_key]) {
-    const matchedKey = resolveMatchingOrder(order, orders, orderIdIndex, trackingIndex, merchantIndex, _resolutionStats);
+    const matchedKey = resolveMatchingOrder(order, orders, _resolutionStats);
     if (matchedKey) {
       // Re-key the incoming order to merge with the existing one
       order.order_key = matchedKey;
@@ -408,10 +416,7 @@ async function upsertOrder(order) {
     order.evidence_quote = order.evidence_quote || existing.evidence_quote;
     order.amount = order.amount || existing.amount;
 
-    // The email of this order that names the products isn't always the last one.
-    if (!order.item_summary || (order.item_summary === UNNAMED_ITEM && existing.item_summary)) {
-      order.item_summary = existing.item_summary;
-    }
+    order.item_summary = fullerItemSummary(order, existing);
 
     await combineDeliveryAndDeadline(order, existing);
   }
@@ -506,24 +511,27 @@ async function updateOrderStatus(order_key, status) {
 }
 
 /**
- * Cancel an order by its merchant order number (order_id).
- * Looks up the order via the order_id index and marks it as CANCELLED. If it is
- * not stored yet, upsertOrder() does that later: the email of an order can be
- * read after the one that cancels it.
+ * Cancel an order by its merchant order number (order_id). If it is not stored
+ * yet, upsertOrder() does that later: the email of an order can be read after
+ * the one that cancels it.
  *
  * @param {string} order_id - Merchant order number (e.g., Amazon order number)
+ * @param {{merchant_domain?: string, merchant_display_name?: string}} [shop] - Who
+ *   says so. Many small shops have an order 1187
  * @returns {Promise<Order|null>} The cancelled order, or null if not found
  */
-async function cancelOrderByOrderId(order_id) {
+async function cancelOrderByOrderId(order_id, { merchant_domain = '', merchant_display_name = '' } = {}) {
   if (!order_id) return null;
 
-  const order = await findOrderByOrderId(order_id);
+  const cancellation = { order_id, merchant_domain, merchant_display_name };
+  const order = (await getAllOrders()).find((stored) => isSameNumber(stored, cancellation));
   if (!order) {
     console.log(STORE_LOG_PREFIX, 'Cancel: no order yet for order_id:', order_id);
     await withStorageLock(async () => {
       const key = STORAGE_KEYS.CANCELLED_ORDER_IDS;
-      const cancelledIds = (await chrome.storage.local.get(key))[key] || [];
-      await chrome.storage.local.set({ [key]: [...new Set([...cancelledIds, order_id])] });
+      const cancelled = (await chrome.storage.local.get(key))[key] || [];
+      const isKnown = cancelled.some((entry) => JSON.stringify(entry) === JSON.stringify(cancellation));
+      if (!isKnown) await chrome.storage.local.set({ [key]: [...cancelled, cancellation] });
     });
     return null;
   }
@@ -593,6 +601,7 @@ async function mergeOrders(target_order_key, source_order_key) {
   if (source.ship_date && !target.ship_date) {
     target.ship_date = source.ship_date;
   }
+  target.item_summary = fullerItemSummary(target, source);
   await combineDeliveryAndDeadline(target, source);
 
   // Merge tracking_number if target doesn't have one
@@ -1154,9 +1163,8 @@ async function findExistingOrder(order_id, tracking_number) {
 
 // ============================================================
 // ENTITY RESOLUTION HELPERS
-// Pure matching functions (getEffectiveMatchTime, normalizeItemTokens,
-// jaccardSimilarity, orderRichness, resolveMatchingOrder) are in
-// resolution.js, loaded earlier via importScripts.
+// Pure matching functions (hasOrderNumber, isSameNumber, resolveMatchingOrder)
+// are in resolution.js, loaded earlier via importScripts.
 // ============================================================
 
 /**
@@ -1205,9 +1213,8 @@ function computeNormalizedMerchant(order) {
 }
 
 /**
- * Deduplicate stored orders for a set of merchants.
- * Runs pairwise matching within each merchant group and merges duplicates.
- * Only processes merchants in the input set (bounded scope).
+ * Join stored records of one order, by the rules that upsertOrder() uses. An
+ * email without an order number can be read before the order it belongs to.
  *
  * @param {Set<string>} merchantKeys - Normalized merchant keys to check
  * @returns {Promise<{merged: number}>}
@@ -1215,177 +1222,21 @@ function computeNormalizedMerchant(order) {
 async function deduplicateStoredOrders(merchantKeys) {
   if (!merchantKeys || merchantKeys.size === 0) return { merged: 0 };
 
-  const FUZZY_TIME_WINDOW_DAYS = 14;
-  const MIN_TOKENS_FOR_FUZZY = 2;
-  const JACCARD_THRESHOLD_HIGH = 0.60;
-  const JACCARD_THRESHOLD_LOW = 0.75;
-  const LOW_TOKEN_CEILING = 3;
+  const orders = Object.fromEntries((await getAllOrders()).map((order) => [order.order_key, order]));
+  const unnumbered = Object.keys(orders).filter((key) => !orders[key].order_id
+    && merchantKeys.has(computeNormalizedMerchant(orders[key])));
 
-  const result = await chrome.storage.local.get([
-    STORAGE_KEYS.ORDERS_BY_KEY,
-    STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT,
-  ]);
-
-  const orders = result[STORAGE_KEYS.ORDERS_BY_KEY] || {};
-  const merchantIndex = result[STORAGE_KEYS.ORDER_KEYS_BY_MERCHANT] || {};
-
-  let totalMerged = 0;
-
-  for (const merchant of merchantKeys) {
-    const candidateKeys = merchantIndex[merchant];
-    if (!candidateKeys || candidateKeys.length <= 1) continue;
-
-    // Load candidate orders
-    const candidates = [];
-    for (const key of candidateKeys) {
-      if (orders[key]) {
-        candidates.push({ key, order: orders[key] });
-      }
-    }
-    if (candidates.length <= 1) continue;
-
-    // Build clusters using union-find
-    const parent = candidates.map((_, i) => i);
-    const ufFind = (idx) => {
-      while (parent[idx] !== idx) {
-        parent[idx] = parent[parent[idx]];
-        idx = parent[idx];
-      }
-      return idx;
-    };
-    const ufUnion = (i, j) => {
-      const ri = ufFind(i);
-      const rj = ufFind(j);
-      if (ri !== rj) parent[ri] = rj;
-    };
-
-    // Pairwise matching
-    for (let i = 0; i < candidates.length; i++) {
-      for (let j = i + 1; j < candidates.length; j++) {
-        const a = candidates[i].order;
-        const b = candidates[j].order;
-
-        // Order ID conflict guard
-        const idA = (a.order_id || '').trim().toUpperCase();
-        const idB = (b.order_id || '').trim().toUpperCase();
-        if (idA && idB && idA !== idB) continue;
-
-        // Same order_id → merge (checked before the tracking guard so a
-        // split shipment of ONE order — same order_id, different tracking —
-        // still merges correctly).
-        if (idA && idB && idA === idB) {
-          ufUnion(i, j);
-          continue;
-        }
-
-        // The same item ordered again after a cancellation is a new order.
-        if (a.order_status !== b.order_status
-          && [a, b].some(order => order.order_status === ORDER_STATUS.CANCELLED)) continue;
-
-        // Tracking-number conflict guard: distinct tracking numbers (with no
-        // shared order_id to vouch for them) = different orders → never merge
-        // on item-text similarity alone.
-        const trkA = (a.tracking_number || '').trim().toUpperCase();
-        const trkB = (b.tracking_number || '').trim().toUpperCase();
-        if (trkA && trkB && trkA !== trkB) continue;
-
-        // Time window check (using stable match_time, not scan wall-clock)
-        const timeA = getEffectiveMatchTime(a);
-        const timeB = getEffectiveMatchTime(b);
-        if (timeA && timeB) {
-          const daysDiff = Math.abs(timeA - timeB) / (1000 * 60 * 60 * 24);
-          if (daysDiff > FUZZY_TIME_WINDOW_DAYS) continue;
-        }
-
-        // Jaccard similarity on item tokens — require minimum tokens on both sides
-        const tokensA = normalizeItemTokens(a.item_summary);
-        const tokensB = normalizeItemTokens(b.item_summary);
-
-        if (tokensA.size < MIN_TOKENS_FOR_FUZZY || tokensB.size < MIN_TOKENS_FOR_FUZZY) continue;
-
-        const score = jaccardSimilarity(tokensA, tokensB);
-        const minTokens = Math.min(tokensA.size, tokensB.size);
-        const threshold = minTokens <= LOW_TOKEN_CEILING ? JACCARD_THRESHOLD_LOW : JACCARD_THRESHOLD_HIGH;
-        if (score >= threshold) {
-          ufUnion(i, j);
-        }
-      }
-    }
-
-    // Group by cluster root
-    const clusters = new Map();
-    for (let i = 0; i < candidates.length; i++) {
-      const root = ufFind(i);
-      if (!clusters.has(root)) clusters.set(root, []);
-      clusters.get(root).push(candidates[i]);
-    }
-
-    // Merge each cluster with >1 member.
-    // Guard against transitive merges: verify each member directly matches
-    // the winner (not just transitively via another member).
-    for (const cluster of clusters.values()) {
-      if (cluster.length <= 1) continue;
-
-      // Pick richest order as winner
-      cluster.sort((a, b) => orderRichness(b.order) - orderRichness(a.order));
-      const winner = cluster[0];
-      const winnerTokens = normalizeItemTokens(winner.order.item_summary);
-      const winnerTime = getEffectiveMatchTime(winner.order);
-
-      for (let k = 1; k < cluster.length; k++) {
-        const loser = cluster[k];
-
-        // Direct match verification against winner to prevent transitive chains
-        const loserId = (loser.order.order_id || '').trim().toUpperCase();
-        const winnerId = (winner.order.order_id || '').trim().toUpperCase();
-
-        // If both have order_ids, they must match
-        if (loserId && winnerId && loserId !== winnerId) continue;
-
-        // Same order_id = safe to merge (skip fuzzy check)
-        if (!(loserId && winnerId && loserId === winnerId)) {
-          // A cancelled order and a new one (same as the pairwise stage).
-          if (loser.order.order_status !== winner.order.order_status
-            && [loser, winner].some(({ order }) => order.order_status === ORDER_STATUS.CANCELLED)) continue;
-
-          // Tracking-number conflict guard (same as the pairwise stage): with
-          // no shared order_id, distinct tracking numbers mean distinct orders.
-          const loserTrk = (loser.order.tracking_number || '').trim().toUpperCase();
-          const winnerTrk = (winner.order.tracking_number || '').trim().toUpperCase();
-          if (loserTrk && winnerTrk && loserTrk !== winnerTrk) continue;
-
-          // Verify time window
-          const loserTime = getEffectiveMatchTime(loser.order);
-          const daysDiff = Math.abs(winnerTime - loserTime) / (1000 * 60 * 60 * 24);
-          if (daysDiff > FUZZY_TIME_WINDOW_DAYS) continue;
-
-          // Verify Jaccard similarity directly with winner
-          const loserTokens = normalizeItemTokens(loser.order.item_summary);
-          if (winnerTokens.size < MIN_TOKENS_FOR_FUZZY || loserTokens.size < MIN_TOKENS_FOR_FUZZY) continue;
-          const score = jaccardSimilarity(winnerTokens, loserTokens);
-          const minTokens = Math.min(winnerTokens.size, loserTokens.size);
-          const threshold = minTokens <= LOW_TOKEN_CEILING ? JACCARD_THRESHOLD_LOW : JACCARD_THRESHOLD_HIGH;
-          if (score < threshold) {
-            console.log(STORE_LOG_PREFIX, 'DEDUP_TRANSITIVE_REJECT',
-              'merchant:', merchant, 'winner:', winner.key, 'loser:', loser.key,
-              'score:', score.toFixed(2), '<', threshold);
-            continue;
-          }
-        }
-
-        console.log(STORE_LOG_PREFIX, 'DEDUP_MERGED',
-          'merchant:', merchant, 'winner:', winner.key, 'loser:', loser.key);
-        await mergeOrders(winner.key, loser.key);
-        totalMerged++;
-      }
-    }
+  let merged = 0;
+  for (const key of unnumbered) {
+    const matchedKey = resolveMatchingOrder(orders[key], orders);
+    const target = matchedKey && await mergeOrders(matchedKey, key);
+    if (!target) continue;
+    delete orders[key];
+    orders[matchedKey] = target;
+    merged++;
+    console.log(STORE_LOG_PREFIX, 'DEDUP_MERGED', key, 'into', matchedKey);
   }
-
-  if (totalMerged > 0) {
-    console.log(STORE_LOG_PREFIX, 'DEDUP_COMPLETE', 'merged:', totalMerged, 'duplicates');
-  }
-
-  return { merged: totalMerged };
+  return { merged };
 }
 
 /**

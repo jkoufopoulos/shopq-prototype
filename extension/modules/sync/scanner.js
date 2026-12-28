@@ -53,12 +53,13 @@ const CANCELLATION_SEARCH_QUERY = 'subject:(cancelled OR canceled OR cancellatio
 // CANCELLATION DETECTION
 // ============================================================
 
-/** Amazon order number: 3-7-7 digits. */
-const AMAZON_ORDER_NUMBER = '\\d{3}-\\d{7}-\\d{7}';
+/** An order number of any shop: 112-1234567-1234567, bby01-806600112233, 1187. */
+const ORDER_NUMBER = '(?=(?:[a-z-]*\\d){4})[a-z0-9][-a-z0-9]{3,24}\\b';
 
-// "your Amazon.com order (#112-…)", the number is optional
-const ORDER = '(?:your |the |this )?(?:amazon(?:\\.[a-z.]+)? )?order(?: number| no\\.?)?'
-  + `[ :#(]*(${AMAZON_ORDER_NUMBER})?\\)?`;
+const LABEL = 'order(?: number| no\\.?| id)?[ :#(]*';
+
+// "your order (#112-…)", the number is optional
+const ORDER = `(?:your |the |this )?${LABEL}(${ORDER_NUMBER})?\\)?`;
 
 /**
  * The sentences that count as "this whole order was cancelled", from start to
@@ -71,7 +72,7 @@ const ORDER_CANCELLED_RE = new RegExp(
     + '|(?:we\'re|we are) (?:writing|sorry) to (?:let you know|inform you|tell you) (?:that )?)?'
   + `(?:${ORDER}(?: has(?: now)? been| was| is now)?(?: successfully)? cancelled`
     + `|(?:we|you)(?:'ve| have)?(?: just| now)?(?: successfully)? cancelled ${ORDER}`
-    + `|cancelled[: -]+(?:${ORDER}|#?(${AMAZON_ORDER_NUMBER})))`
+    + `|cancelled[: -]+(?:${ORDER}|#?(${ORDER_NUMBER})))`
   + '(?:,? (?:and|as|at|because|by|due|on|per|since)\\b(.*))?[.!]*$'
 );
 
@@ -86,25 +87,31 @@ const OTHER_ORDER_RE = /\b(?:new|another|other|original|previous|earlier|old|fir
 const PARTIAL_RE = /\b(?:partial(?:ly)?|remaining|rest of|the other items?)\b/;
 
 /** An order number behind a plain label: "Order #112-…", not "moved to order 112-…". */
-const LABELLED_NUMBER_RE = new RegExp(
-  `(?:^|[.!?] )(?:your )?order(?: number| no\\.?| id)?[ :#(]*${AMAZON_ORDER_NUMBER}`
+const LABELLED_NUMBER_RE = new RegExp(`(?:^|[.!?] )(?:your )?${LABEL}${ORDER_NUMBER}`);
+
+/** Every number in the email that can be an order's. A year or a ZIP code has no label. */
+const MENTIONED_NUMBERS_RE = new RegExp(
+  `\\b(?:(?<=order(?:s| number| no\\.?| id)?[ :#(]*)${ORDER_NUMBER}|\\d{3}-\\d{7}-\\d{7}\\b)`, 'g'
 );
 
 /**
- * Amazon order numbers that an email says were cancelled. A cancelled order
- * that stays in the list is a nuisance, a real one that disappears is a missed
- * return, so an email that is not clear cancels nothing.
+ * Order numbers that an email says were cancelled. A cancelled order that stays
+ * in the list is a nuisance, a real one that disappears is a missed return, so
+ * an email that is not clear cancels nothing.
  *
  * @param {string} subject
  * @param {string} body
- * @returns {string[]}
+ * @param {string} [shop] - Its name: "Your Nordstrom order" is "your order"
+ * @returns {string[]} In capitals
  */
-function findCancelledOrders(subject, body) {
+function findCancelledOrders(subject, body, shop = '') {
   const [title, text] = [subject, body].map(part => (part || '').toLowerCase()
     .replaceAll('canceled', 'cancelled')
     .replace(/’|&#39;|&rsquo;/g, "'").replaceAll('&nbsp;', ' ')
     .replace(/\n\s*\n/g, '. ') // a new paragraph is a new sentence
     .replace(/\s+/g, ' ')
+    .replaceAll(shop ? `${shop.toLowerCase()} order` : 'order', 'order')
+    .replace(/\bamazon(?:\.[a-z.]+)? order/g, 'order')
     .replace(/\b(?:hello|hi|dear)\b[^.!?,]{0,40},/g, '. ').trim());
   // Order confirmations and shipping emails explain cancellations too.
   const email = `${title}. ${text}`;
@@ -118,9 +125,9 @@ function findCancelledOrders(subject, body) {
   if (statements.length === 0) return [];
 
   const named = statements.flatMap(match => match.slice(1, 5)).filter(Boolean);
-  if (named.length > 0) return [...new Set(named)];
+  if (named.length > 0) return [...new Set(named.map((number) => number.toUpperCase()))];
   // "Your order has been cancelled" is clear if the email is about one order.
-  const mentioned = new Set(email.match(new RegExp(`\\b${AMAZON_ORDER_NUMBER}\\b`, 'g')));
+  const mentioned = new Set(email.match(MENTIONED_NUMBERS_RE)?.map((number) => number.toUpperCase()));
   const isClear = mentioned.size === 1 && LABELLED_NUMBER_RE.test(email) && !OTHER_ORDER_RE.test(email);
   return isClear ? [...mentioned] : [];
 }
@@ -407,36 +414,6 @@ function extractHtmlBodyFromPayload(payload) {
 // ============================================================
 
 /**
- * Extract order number from text using common patterns.
- * Handles cases where backend didn't extract order_number but it's in item_summary.
- *
- * @param {string} text - Text to search
- * @returns {string|null} Extracted order number or null
- */
-function extractOrderNumber(text) {
-  if (!text) return null;
-
-  const patterns = [
-    // Amazon format: 123-1234567-1234567
-    /\b(\d{3}-\d{7}-\d{7})\b/,
-    // Generic: Order #ABC123 or Order #: ABC123
-    /order\s*#\s*:?\s*([A-Z0-9][-A-Z0-9]{3,20})/i,
-    // Confirmation #ABC123
-    /confirmation\s*[#:]\s*([A-Z0-9][-A-Z0-9]{3,20})/i,
-    // For/regarding ABC123 at end of string
-    /(?:for|regarding)\s+#?\s*([A-Z0-9][-A-Z0-9]{4,20})\s*$/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = text.match(pattern);
-    if (match) {
-      return match[1].toUpperCase();
-    }
-  }
-  return null;
-}
-
-/**
  * Normalize merchant domain to canonical form.
  * Handles cases where same merchant uses multiple domains/subdomains.
  *
@@ -469,42 +446,20 @@ function normalizeMerchantDomain(domain) {
 }
 
 /**
- * Generate a deterministic order key for client-side deduplication.
- * Uses merchant_domain + order_number when available, falls back to
- * merchant_domain + item_summary hash.
+ * Generate a deterministic key for an order, or for an email that shows no order
+ * number. Which order such an email is about is up to resolveMatchingOrder():
+ * two orders can have the same items.
  *
  * @param {Object} card - ReturnCardResponse from backend
  * @returns {string} Deterministic order key
  */
 function generateOrderKey(card) {
   // Normalize domain, fall back to merchant name for email service domains
-  let domain = normalizeMerchantDomain(card.merchant_domain);
-  if (!domain) {
-    domain = (card.merchant || 'unknown').toLowerCase().replace(/[^a-z0-9]/g, '');
-  }
+  const domain = normalizeMerchantDomain(card.merchant_domain)
+    || (card.merchant || 'unknown').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-  // Primary: merchant + order_number (most reliable)
-  let orderNum = card.order_number;
-
-  // Fallback: try to extract order number from item_summary
-  // (handles cases where backend didn't extract it but it's in the text)
-  if (!orderNum) {
-    orderNum = extractOrderNumber(card.item_summary);
-  }
-
-  if (orderNum) {
-    return `${domain}::${orderNum.toUpperCase()}`;
-  }
-
-  // Fallback: merchant + item_summary hash (for orders without order numbers)
-  const summary = (card.item_summary || '').toLowerCase().trim();
-  if (summary) {
-    // Simple hash: first 40 chars alphanumeric + length
-    const hash = summary.substring(0, 40).replace(/[^a-z0-9]/g, '') + summary.length;
-    return `${domain}::item::${hash}`;
-  }
-
-  // Last resort: use backend ID (won't dedup, but rare)
+  if (card.order_number) return `${domain}::${card.order_number.toUpperCase()}`;
+  if (card.source_email_ids?.length) return `${domain}::email::${card.source_email_ids[0]}`;
   return card.id;
 }
 
@@ -827,8 +782,12 @@ async function scanPurchases(options = {}) {
       // Fetch full email body
       const fullMessage = await getFullMessage(await getValidToken(), messageId);
       const body = extractBodyFromPayload(fullMessage.payload);
-      for (const orderId of findCancelledOrders(subject, body)) {
-        await cancelOrderByOrderId(orderId);
+      const shop = {
+        merchant_domain: extractMerchantDomain(from_address),
+        merchant_display_name: extractMerchantDisplayName(from_address),
+      };
+      for (const orderId of findCancelledOrders(subject, body, shop.merchant_display_name)) {
+        await cancelOrderByOrderId(orderId, shop);
         stats.orders_cancelled++;
       }
       if (localOnlyIds.has(messageId) || filterResult.blocked) {

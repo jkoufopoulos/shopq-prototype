@@ -7,7 +7,7 @@
 # To add a merchant: use the email sender domain (e.g., amazon.com, not www.amazon.com)
 
 version: "1.1"
-last_updated: "2026-12-21"
+last_updated: "2026-12-27"
 
 merchants:
   # Major retailers
@@ -291,6 +291,123 @@ merchants:
     anchor: delivery
     return_url: "https://www.prettylittlething.us/page/returns-policy.html"
     notes: "21 days from delivery; $14.99 flat fee per parcel deducted from refund (some pages still show an older $7 figure). No exchanges."
+
+  # Fashion, beauty and resale (2026-12-27). From the stores' own pages, except
+  # Revolve, Mango, COS, & Other Stories, Lulus, TJ Maxx, Bath & Body Works and
+  # The RealReal: their pages were only seen in search results.
+  revolve.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.revolve.com/returnsexchanges"
+    notes: "30 days from the ship date, so counted from the order date. Days 31-60 exchange only. Holiday: orders Nov 1 - Dec 25 must arrive back by Jan 10."
+
+  shopbop.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.shopbop.com/ci/aboutShopBop/customerservice.html"
+    notes: "$10 fee on days 16-30. Final sale excluded. Holiday 2026: orders Nov 1 - Dec 26 until Jan 11, 2027."
+
+  skims.com:
+    days: 30
+    anchor: order
+    return_url: "https://skims.com/pages/returns"
+    notes: "30 days from placing the order. Final sale and collaborations excluded. Holiday 2026: orders Oct 29 - Dec 31 until Feb 1, 2027."
+
+  quince.com:
+    days: 365
+    anchor: order
+    return_url: "https://www.quince.com/returns"
+    notes: "Pages disagree on order, ship or delivery date; order is the safe one. Refund becomes store credit sooner with some payment methods (Amazon Pay 90 days, Afterpay/Affirm 120, PayPal/Klarna 180). Furniture and wall art 30 days."
+
+  mango.com:
+    days: 30
+    anchor: order
+    return_url: "https://shop.mango.com/us/en/help/returns/online-returns"
+    notes: "30 days from the ship date, so counted from the order date. Capsule collection 14 days from delivery."
+
+  cos.com:
+    days: 30
+    anchor: order
+    return_url: "https://www.cos.com/en-us/customer-service/returns"
+    notes: "Full price: 30 days from purchase. Sale items: 14 days from delivery. Final sale excluded. Holiday 2026: orders Nov 24 - Dec 24 until Jan 24, 2027."
+
+  stories.com:
+    days: 14
+    anchor: delivery
+    return_url: "https://www.stories.com/en-us/customer-service/faq/"
+    notes: "US pages disagree (30 or 14 days; sale items 14). The shorter one is safe."
+
+  fashionnova.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.fashionnova.com/pages/return-policy"
+    notes: "For a gift card, never back to the card. Swimwear, bodysuits, underwear, beauty and prices ending in .48/.98 are final sale."
+
+  prettylittlething.com:
+    days: 21
+    anchor: delivery
+    return_url: "https://www.prettylittlething.us/pages/informational/returns"
+    notes: "Same policy as prettylittlething.us. Holiday 2026: orders from Oct 29 until Jan 5, 2027."
+
+  lulus.com:
+    days: 21
+    anchor: delivery
+    return_url: "https://www.lulus.com/customerservice/article/returns-policy"
+    notes: "Pages disagree (30 or 21 days). The shorter one is safe. No holiday extension."
+
+  spanx.com:
+    days: 30
+    anchor: order
+    return_url: "https://spanx.com/returns"
+    notes: "The page does not say what the 30 days count from; the order date is safe."
+
+  vuoriclothing.com:
+    days: 120
+    anchor: order
+    return_url: "https://help.vuoriclothing.com/en_us/what-is-your-return-policy-Sy8o6psIP.md"
+    notes: "From the purchase date, and it has to arrive back by then. 90 days with Amazon Pay."
+
+  tjmaxx.com:
+    days: 40
+    anchor: order
+    return_url: "https://tjmaxx.tjx.com/store/jump/topic/return-policy-for-items-purchased-online/2400118"
+    notes: "From the order date, and it has to arrive back by then. Holiday 2026: orders Oct 4 - Dec 24 until Feb 4, 2027."
+
+  bathandbodyworks.com:
+    days: 90
+    anchor: order
+    return_url: "https://customercare.bathandbodyworks.com/hc/en-us/articles/4410663128339-Website-Purchase-Return-Policy"
+    notes: "From the purchase date, and it has to arrive back by then. Merchandise credit afterwards."
+
+  charlottetilbury.com:
+    days: 30
+    anchor: delivery
+    return_url: "https://www.charlottetilbury.com/us/help/returns"
+    notes: "Unused or gently used only."
+
+  dermstore.com:
+    days: 60
+    anchor: delivery
+    return_url: "https://www.dermstore.com/c/info/returns/"
+    notes: "Unopened and unused only. Holiday: bought Nov 1 - Dec 31 until Jan 31."
+
+  iliabeauty.com:
+    days: 60
+    anchor: order
+    return_url: "https://support.iliabeauty.com/en-US/what-is-your-returnexchange-policy-732130"
+    notes: "From the purchase date. Final sale excluded."
+
+  therealreal.com:
+    days: 14
+    anchor: order
+    return_url: "https://www.therealreal.com/returns"
+    notes: "14 days from the ship date to ask, 21 to arrive back, so counted from the order date. Handbags, swimwear, beauty and 40%+ off are final sale."
+
+  poshmark.com:
+    days: 3
+    anchor: delivery
+    return_url: "https://poshmark.com/posh_protect"
+    notes: "Not for a change of mind: 3 days to report that an item is not as described."
 
   # Fashion - luxury/premium
   net-a-porter.com:
