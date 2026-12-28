@@ -176,6 +176,24 @@ describe('P1: Filter - checkBlockedKeywords', () => {
     assert(result.blocked === false, 'Allows normal shipping emails');
   });
 
+  for (const text of [
+    'Shipped: Midnight Renewal Cream',
+    'Please keep your order number for returns',
+    'This dress is produced in Portugal',
+    'Your order is confirmed. See our terms and conditions.',
+  ]) {
+    it(`leaves an order alone that says "${text}"`, () => {
+      assertEqual(filter.checkBlockedKeywords(text, '').blocked, false, 'In the subject');
+      assertEqual(filter.checkBlockedKeywords('Your order', text).blocked, false, 'In the text');
+    });
+  }
+
+  it('blocks groceries and plans', () => {
+    for (const text of ['Fresh produce at your door', 'Renewal notice', 'Your auto-renewal is on', 'Keep your plan active']) {
+      assertEqual(filter.checkBlockedKeywords(text, '').blocked, true, text);
+    }
+  });
+
   it('checks both subject and snippet', () => {
     const result = filter.checkBlockedKeywords(
       'Thank you',

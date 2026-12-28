@@ -110,7 +110,8 @@
  * @property {number} last_scan_epoch_ms - Last scan timestamp
  * @property {number} last_scan_internal_date_ms - Last processed email date
  * @property {Object<string, RetryEntry>} retry_queue - email_id -> when to try it again
- * @property {string[]} cancelled_order_ids - Orders that were cancelled before they were stored
+ * @property {(string|{order_id: string, merchant_domain: string, merchant_display_name: string})[]} cancelled_order_ids -
+ *   Orders that were cancelled before they were stored. Older versions saved only the number
  * @property {number} scan_paused_until_ms - Automatic scans wait until this time (0 = not paused)
  * @property {Object<string, LLMExtraction>} [template_cache] - Template hash -> extraction
  */
@@ -144,6 +145,9 @@ const STORAGE_KEYS = {
   // The last reminder sent for each order that is due soon.
   SENT_REMINDERS: 'sent_reminders',
 };
+
+/** What the backend calls an order if the email doesn't say what was bought. */
+const UNNAMED_ITEM = 'Purchase';
 
 // Order status values
 const ORDER_STATUS = {

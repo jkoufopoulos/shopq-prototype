@@ -393,7 +393,7 @@
     "id": "card-amazon-1",
     "merchant": "Amazon",
     "merchant_domain": "amazon.com",
-    "item_summary": "Purchase",
+    "item_summary": "Kitchen",
     "status": "active",
     "confidence": "estimated",
     "source_email_ids": [
@@ -415,7 +415,7 @@
     "id": "card-amazon-2",
     "merchant": "Amazon",
     "merchant_domain": "amazon.com",
-    "item_summary": "Purchase",
+    "item_summary": "Kitchen",
     "status": "active",
     "confidence": "estimated",
     "source_email_ids": [
@@ -549,7 +549,7 @@
  },
  {
   "name": "amazon, vitamins and kitchen",
-  "known_gap": "one grocery word in the subject drops the whole order",
+  "known_gap": null,
   "expected": {
    "return_by": "2026-12-16",
    "number": "112-5550002-0000002",
@@ -557,7 +557,28 @@
    "delivered": null
   },
   "cards": [
-   null
+   {
+    "id": "card-amazon-3",
+    "merchant": "Amazon",
+    "merchant_domain": "amazon.com",
+    "item_summary": "Vitamins, Kitchen",
+    "status": "active",
+    "confidence": "estimated",
+    "source_email_ids": [
+     "amazon-3"
+    ],
+    "order_number": "112-5550002-0000002",
+    "amount": null,
+    "currency": "USD",
+    "order_date": null,
+    "delivery_date": null,
+    "delivered": false,
+    "return_window_days": null,
+    "return_by_date": "2026-12-16T06:48:00",
+    "return_portal_link": null,
+    "shipping_tracking_link": "https://www.amazon.com/progress-tracker/package?orderId=112-5550002-0000002&8Dy48rhpI0p4XNDYH7PH9mJYJv3o1sB1hFJwhquJYRwMgDpqD5pzPb9qB9Eb",
+    "evidence_snippet": null
+   }
   ]
  },
  {

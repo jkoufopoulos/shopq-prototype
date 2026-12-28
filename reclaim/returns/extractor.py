@@ -62,45 +62,8 @@ def _is_body_boilerplate(body: str) -> bool:
     return len(stripped) < _MIN_USEFUL_BODY_CHARS
 
 
-# Common words to ignore when comparing item summaries for overlap
-_STOP_WORDS = frozenset(
-    {
-        "the",
-        "a",
-        "an",
-        "and",
-        "or",
-        "for",
-        "of",
-        "in",
-        "to",
-        "with",
-        "by",
-        "on",
-        "at",
-        "from",
-        "is",
-        "it",
-        "its",
-        "your",
-        "my",
-        "this",
-        "that",
-        "x",
-        "oz",
-        "ct",
-        "pk",
-        "pack",
-        "count",
-        "size",
-        "color",
-        "qty",
-    }
-)
-
-# Minimum word length to consider meaningful
-_MIN_WORD_LEN = 3
-
+# Two shops can both have an order 1187, but not an order ILIA-12345.
+DISTINCTIVE_ORDER_NUMBER_LEN = 6
 
 _ORDER_KEYWORDS = {
     "order confirmation",
@@ -130,31 +93,20 @@ def _email_link_priority(subject: str) -> int:
     return 1  # unknown — might be order-related, rank above shipping
 
 
-def _items_overlap(summary_a: str | None, summary_b: str | None) -> bool:
-    """Check if two item summaries share meaningful product-name words.
+def _is_same_order(a: ReturnCard, b: ReturnCard) -> bool:
+    """Whether two cards with an order number are about one order.
 
-    Tokenizes both summaries, strips stop words and short tokens, and checks
-    whether they share at least one significant word. Returns True if either
-    summary is empty/None (conservative: don't block merge when we can't tell).
+    A shop can write from two addresses (iliabeauty.com and shopifyemail.com),
+    but every small shop has an order 1187. Keep in step with isSameNumber() in
+    extension/modules/storage/resolution.js.
     """
-    if not summary_a or not summary_b:
-        return True  # can't tell — allow merge
-
-    tokens_a = {
-        w
-        for w in re.split(r"[\s,;/|&()\-]+", summary_a.lower())
-        if len(w) >= _MIN_WORD_LEN and w not in _STOP_WORDS
-    }
-    tokens_b = {
-        w
-        for w in re.split(r"[\s,;/|&()\-]+", summary_b.lower())
-        if len(w) >= _MIN_WORD_LEN and w not in _STOP_WORDS
-    }
-
-    if not tokens_a or not tokens_b:
-        return True  # can't tell — allow merge
-
-    return bool(tokens_a & tokens_b)
+    if (a.order_number or "").upper() != (b.order_number or "").upper():
+        return False
+    return (
+        len(a.order_number or "") >= DISTINCTIVE_ORDER_NUMBER_LEN
+        or (a.merchant_domain or "").lower() == (b.merchant_domain or "").lower()
+        or re.sub(r"\W", "", a.merchant.lower()) == re.sub(r"\W", "", b.merchant.lower())
+    )
 
 
 class ReturnableReceiptExtractor:
@@ -581,120 +533,34 @@ class ReturnableReceiptExtractor:
         card.return_by_date, card.confidence = card_deadline, confidence
 
     def _deduplicate_results(self, results: list[ExtractionResult]) -> list[ExtractionResult]:
-        """Deduplicate extraction results in three passes.
+        """Combine the cards of one order, which all have its number.
 
-        Pass 1: Group by (merchant_domain, order_number) — same merchant, same order.
-        Pass 2: Merge cross-domain groups that share the same order_number —
-                handles cases like ILIA emails from shopifyemail.com vs iliabeauty.com.
-        Pass 3: Merge cards without order numbers into their merchant's group
-                when there's exactly one group for that merchant (unambiguous).
-
-        For each group, keeps the richest card and completes it from the others
-        (see _fill_from_siblings).
+        For each order, keeps the richest card and completes it from the others
+        (see _fill_from_siblings). A card without a number is left alone: this
+        batch may not have the order it belongs to. The extension knows all
+        orders, so it decides (extension/modules/storage/resolution.js).
         """
         successful = [r for r in results if r.success and r.card]
         non_successful = [r for r in results if not r.success or not r.card]
 
-        if not successful:
-            return results
-
-        # Pass 1: Group by (merchant_domain, order_number)
-        groups: dict[tuple[str, str], list[ExtractionResult]] = {}
         ungrouped: list[ExtractionResult] = []
-
+        groups: list[list[ExtractionResult]] = []
         for r in successful:
-            card = r.card
-            assert card is not None  # guaranteed by filter above
-            key_domain = (card.merchant_domain or "").lower()
-            key_order = (card.order_number or "").strip()
-
-            if not key_order:
+            assert r.card is not None  # guaranteed by filter above
+            if not r.card.order_number:
                 ungrouped.append(r)
                 continue
-
-            key = (key_domain, key_order)
-            groups.setdefault(key, []).append(r)
-
-        # Pass 2: Merge cross-domain groups sharing the same order_number
-        by_order: dict[str, list[tuple[str, str]]] = {}
-        for key_domain, key_order in groups:
-            by_order.setdefault(key_order, []).append((key_domain, key_order))
-
-        for keys in by_order.values():
-            if len(keys) <= 1:
-                continue
-            # Merge all groups for this order_number into the first group
-            primary_key = keys[0]
-            for secondary_key in keys[1:]:
-                groups[primary_key].extend(groups.pop(secondary_key))
-            logger.info("Dedup: merged %d domain variants of one order", len(keys))
-
-        # Pass 3: Merge ungrouped (no order#) into unambiguous merchant groups
-        # Build domain -> group keys mapping
-        domain_to_keys: dict[str, list[tuple[str, str]]] = {}
-        for key in groups:
-            domain_to_keys.setdefault(key[0], []).append(key)
-
-        # Collect merge candidates per group key first, then only merge
-        # when exactly one ungrouped card targets a group. This prevents
-        # cards from different orders (same merchant, missing order#)
-        # from being incorrectly merged into one group.
-        merge_candidates: dict[tuple[str, str], list[ExtractionResult]] = {}
-        still_ungrouped: list[ExtractionResult] = []
-        for r in ungrouped:
-            assert r.card is not None  # guaranteed by filter above
-            card_domain = (r.card.merchant_domain or "").lower()
-            matching_keys = domain_to_keys.get(card_domain, [])
-            if len(matching_keys) == 1:
-                # Only merge if items share meaningful words with any card
-                # in the group — prevents cards from unrelated orders being
-                # merged just because the merchant has one order with an order#.
-                group_items = groups[matching_keys[0]]
-                if any(
-                    _items_overlap(r.card.item_summary, gr.card.item_summary)
-                    for gr in group_items
-                    if gr.card is not None
-                ):
-                    merge_candidates.setdefault(matching_keys[0], []).append(r)
-                else:
-                    still_ungrouped.append(r)
+            for group in groups:
+                if any(other.card and _is_same_order(r.card, other.card) for other in group):
+                    group.append(r)
+                    break
             else:
-                still_ungrouped.append(r)
-
-        for target_key, candidates in merge_candidates.items():
-            if len(candidates) == 1:
-                # Unambiguous: exactly one no-order# card for this merchant group
-                groups[target_key].append(candidates[0])
-                logger.info("Dedup: merged a no-order# card into an order")
-            else:
-                # Multiple no-order# cards for the same merchant.
-                # If all candidates share the same product (items overlap pairwise),
-                # they're likely the same order (e.g. shipped + out-for-delivery +
-                # delivered emails). Merge them into the group.
-                all_same_product = all(
-                    _items_overlap(
-                        candidates[0].card.item_summary,  # type: ignore[union-attr]
-                        c.card.item_summary,  # type: ignore[union-attr]
-                    )
-                    for c in candidates[1:]
-                )
-                if all_same_product:
-                    groups[target_key].extend(candidates)
-                    logger.info(
-                        "Dedup: merged %d same-product no-order# cards into an order",
-                        len(candidates),
-                    )
-                else:
-                    # Truly ambiguous: different products, keep separate
-                    logger.info(
-                        "Dedup: skipped merging %d ambiguous no-order# cards", len(candidates)
-                    )
-                    still_ungrouped.extend(candidates)
+                groups.append([r])
 
         # Merge each group into a single result
         deduped: list[ExtractionResult] = []
 
-        for group in groups.values():
+        for group in groups:
             if len(group) == 1:
                 deduped.append(group[0])
                 continue
@@ -724,7 +590,7 @@ class ReturnableReceiptExtractor:
             logger.info("Dedup: merged %d cards of one order", len(group))
             deduped.append(winner)
 
-        return non_successful + deduped + still_ungrouped
+        return non_successful + deduped + ungrouped
 
 
 # Convenience function for single email extraction

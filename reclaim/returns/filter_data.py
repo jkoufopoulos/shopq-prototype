@@ -27,6 +27,17 @@ DEFAULT_BLOCKLIST: frozenset[str] = frozenset(
         "seamless.com",
         "caviar.com",
         "instacart.com",
+        # Meal kits and flowers
+        "hellofresh.com",
+        "blueapron.com",
+        "freshly.com",
+        "factor75.com",
+        "homechef.com",
+        "sunbasket.com",
+        "greenchef.com",
+        "1800flowers.com",
+        "ftd.com",
+        "proflowers.com",
         # Streaming & subscriptions
         "netflix.com",
         "spotify.com",
@@ -167,7 +178,9 @@ DELIVERY_KEYWORDS: set[str] = {
 # ---------------------------------------------------------------------------
 # Grocery / perishable patterns — NEVER returnable
 # Block even from allowlisted domains. Must be specific enough to avoid
-# false positives (e.g., "shipt" vs "shipped").
+# false positives (e.g., "shipt" vs "shipped"), and name a service, not a
+# product: there is a "Wildflowers Mini Dress", and one order can have both
+# vitamins and a swimsuit. Which products can go back is up to the classifier.
 # ---------------------------------------------------------------------------
 
 GROCERY_PERISHABLE_PATTERNS: set[str] = {
@@ -197,7 +210,6 @@ GROCERY_PERISHABLE_PATTERNS: set[str] = {
     "hello fresh",
     "hellofresh",
     "blue apron",
-    "freshly",
     "factor meals",
     "factor_",
     "home chef",
@@ -205,22 +217,11 @@ GROCERY_PERISHABLE_PATTERNS: set[str] = {
     "sunbasket",
     "green chef",
     # Perishables
-    "flowers",
     "flower delivery",
-    "bouquet",
     "1-800-flowers",
-    "ftd",
     "proflowers",
     "fresh produce",
     "perishable",
-    # Consumable health/nutrition products
-    "protein shake",
-    "protein bar",
-    "energy drink",
-    "vitamins",
-    "supplements",
-    "snack",
-    "snacks",
 }
 
 # ---------------------------------------------------------------------------

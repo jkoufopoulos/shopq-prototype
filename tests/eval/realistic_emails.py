@@ -663,7 +663,6 @@ ORDERS: list[Order] = [
         ],
         "2026-12-16",
         "112-5550002-0000002",
-        known_gap="one grocery word in the subject drops the whole order",
     ),
     *_never(),
 ]

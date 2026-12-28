@@ -2,55 +2,34 @@
  * Unit Tests for Entity Resolution (resolution.js)
  *
  * Tests pure matching/merging functions:
- * - normalizeItemTokens
+ * - parseItems
  * - jaccardSimilarity
- * - orderRichness
  * - getEffectiveMatchTime
  * - resolveMatchingOrder
  */
 
 const resolution = loadModuleFunctions('modules/storage/resolution.js');
 
-describe('Resolution - normalizeItemTokens', () => {
-  it('tokenizes a product description', () => {
-    const tokens = resolution.normalizeItemTokens('Nike Air Max 270 Running Shoes');
-    assert(tokens.has('nike'), 'Contains nike');
-    assert(tokens.has('air'), 'Contains air');
-    assert(tokens.has('max'), 'Contains max');
-    assert(tokens.has('270'), 'Contains 270');
-    assert(tokens.has('running'), 'Contains running');
-    assert(tokens.has('shoes'), 'Contains shoes');
-  });
+describe('Resolution - parseItems', () => {
+  const parsed = (summary) => resolution.parseItems(summary)
+    .map(({ name, details }) => `${[...name].join(' ')} | ${[...details].sort().join(' ')}`);
 
-  it('removes stop words', () => {
-    const tokens = resolution.normalizeItemTokens('The shoes for your feet');
-    assert(!tokens.has('the'), 'Removed "the"');
-    assert(!tokens.has('for'), 'Removed "for"');
-    assert(!tokens.has('your'), 'Removed "your"');
-    assert(tokens.has('shoes'), 'Kept "shoes"');
-    assert(tokens.has('feet'), 'Kept "feet"');
-  });
-
-  it('removes short tokens (< 3 chars)', () => {
-    const tokens = resolution.normalizeItemTokens('XS size blue shirt');
-    assert(!tokens.has('xs'), 'Removed 2-char token');
-    assert(tokens.has('blue'), 'Kept 4-char token');
-    assert(tokens.has('shirt'), 'Kept 5-char token');
-  });
-
-  it('strips punctuation and normalizes case', () => {
-    const tokens = resolution.normalizeItemTokens('Levi\'s 501® Original Jeans');
-    assert(tokens.has('levis'), 'Strips apostrophe');
-    assert(tokens.has('501'), 'Keeps numbers');
-    assert(tokens.has('original'), 'Lowercases');
-    assert(tokens.has('jeans'), 'Keeps word');
-  });
-
-  it('returns empty set for null/empty input', () => {
-    assertEqual(resolution.normalizeItemTokens(null).size, 0, 'Null returns empty');
-    assertEqual(resolution.normalizeItemTokens('').size, 0, 'Empty string returns empty');
-    assertEqual(resolution.normalizeItemTokens(undefined).size, 0, 'Undefined returns empty');
-  });
+  for (const [summary, ...expected] of [
+    ['Satin Slip Dress', 'satin slip dress | '],
+    ['Satin Slip Dress - Dusty Rose, Size S', 'satin slip dress | dusty rose s'],
+    ['Vintage Straight Jean Color: Navy Size: S', 'vintage straight jean | navy s'],
+    ['Tank (Navy, Size S), Rib Tank (Olive) - XL', 'tank | navy s', 'rib tank | olive xl'],
+    ['Soft High-Rise Pant 25" - Olive / M', 'soft high rise pant | 25 m olive'],
+    ['Linen Dress, S', 'linen dress | s'],
+    ['Linen Dress in Bone, Extra Small', 'linen dress | bone xs'],
+    ['Linen Dress (X-Large), Linen Top - 2XL', 'linen dress | xl', 'linen top | xxl'],
+    ["Women's Tops, Hosiery, and more", 'womens tops | ', 'hosiery | '],
+    ['Robe d’été – Écru', 'robe dété | écru'],
+    ['Purchase'],
+    [''],
+  ]) {
+    it(`understands "${summary}"`, () => assertEqual(parsed(summary), expected, 'Items'));
+  }
 });
 
 describe('Resolution - jaccardSimilarity', () => {
@@ -89,39 +68,6 @@ describe('Resolution - jaccardSimilarity', () => {
     const ab = resolution.jaccardSimilarity(a, b);
     const ba = resolution.jaccardSimilarity(b, a);
     assertEqual(ab, ba, 'Symmetric');
-  });
-});
-
-describe('Resolution - orderRichness', () => {
-  it('returns 0 for empty order', () => {
-    assertEqual(resolution.orderRichness({}), 0, 'Empty order = 0');
-  });
-
-  it('scores delivery_date as 3', () => {
-    assertEqual(resolution.orderRichness({ delivery_date: '2024-01-15' }), 3, 'delivery_date = 3');
-  });
-
-  it('scores return_by_date as 3', () => {
-    assertEqual(resolution.orderRichness({ return_by_date: '2024-02-14' }), 3, 'return_by_date = 3');
-  });
-
-  it('scores order_id as 2', () => {
-    assertEqual(resolution.orderRichness({ order_id: '123-456' }), 2, 'order_id = 2');
-  });
-
-  it('accumulates scores for rich orders', () => {
-    const order = {
-      delivery_date: '2024-01-15',
-      return_by_date: '2024-02-14',
-      order_id: '123',
-      ship_date: '2024-01-10',
-      amount: 99.99,
-      tracking_number: '1Z123',
-      explicit_return_by_date: '2024-02-14',
-      return_window_days: 30,
-    };
-    // 3 + 3 + 2 + 1 + 1 + 1 + 2 + 1 = 14
-    assertEqual(resolution.orderRichness(order), 14, 'Rich order = 14');
   });
 });
 
@@ -177,9 +123,8 @@ describe('Resolution - resolveMatchingOrder', () => {
     const orders = {
       'key1': { order_id: 'ORD-123', item_summary: 'Blue Widget' },
     };
-    const orderIdIndex = { 'ORD-123': 'key1' };
 
-    const result = resolution.resolveMatchingOrder(newOrder, orders, orderIdIndex, {}, {});
+    const result = resolution.resolveMatchingOrder(newOrder, orders);
     assertEqual(result, 'key1', 'Matches by order_id');
   });
 
@@ -188,15 +133,14 @@ describe('Resolution - resolveMatchingOrder', () => {
     const orders = {
       'key2': { tracking_number: '1Z999AA10123456784', item_summary: 'Red Widget' },
     };
-    const trackingIndex = { '1Z999AA10123456784': 'key2' };
 
-    const result = resolution.resolveMatchingOrder(newOrder, orders, {}, trackingIndex, {});
+    const result = resolution.resolveMatchingOrder(newOrder, orders);
     assertEqual(result, 'key2', 'Matches by tracking_number');
   });
 
   it('returns null when no match exists', () => {
     const newOrder = { order_id: 'ORD-999', item_summary: 'Unique item' };
-    const result = resolution.resolveMatchingOrder(newOrder, {}, {}, {}, {});
+    const result = resolution.resolveMatchingOrder(newOrder, {});
     assertEqual(result, null, 'No match returns null');
   });
 
@@ -217,11 +161,10 @@ describe('Resolution - resolveMatchingOrder', () => {
         match_time: '2024-01-15T00:00:00Z',
       },
     };
-    const merchantIndex = { 'amazon.com': ['existing_key'] };
     const stats = {};
 
     const result = resolution.resolveMatchingOrder(
-      newOrder, orders, {}, {}, merchantIndex, stats
+      newOrder, orders, stats
     );
     assertEqual(result, null, 'Rejects conflicting order_ids');
     assertEqual(stats.conflict_reject, 1, 'Tracks conflict rejection');
@@ -242,11 +185,10 @@ describe('Resolution - resolveMatchingOrder', () => {
         match_time: '2024-01-16T00:00:00Z',
       },
     };
-    const merchantIndex = { 'amazon.com': ['existing_key'] };
     const stats = {};
 
     const result = resolution.resolveMatchingOrder(
-      newOrder, orders, {}, {}, merchantIndex, stats
+      newOrder, orders, stats
     );
     assertEqual(result, 'existing_key', 'Fuzzy matches identical items');
     assertEqual(stats.fuzzy_match, 1, 'Tracks fuzzy match');
@@ -267,10 +209,9 @@ describe('Resolution - resolveMatchingOrder', () => {
         match_time: '2024-01-15T00:00:00Z',
       },
     };
-    const merchantIndex = { 'amazon.com': ['existing_key'] };
 
     const result = resolution.resolveMatchingOrder(
-      newOrder, orders, {}, {}, merchantIndex
+      newOrder, orders
     );
     assertEqual(result, null, 'Rejects dissimilar items');
   });
@@ -290,10 +231,9 @@ describe('Resolution - resolveMatchingOrder', () => {
         match_time: '2024-02-01T00:00:00Z',  // 31 days later
       },
     };
-    const merchantIndex = { 'amazon.com': ['existing_key'] };
 
     const result = resolution.resolveMatchingOrder(
-      newOrder, orders, {}, {}, merchantIndex
+      newOrder, orders
     );
     assertEqual(result, null, 'Rejects match outside 14-day window');
   });
@@ -314,8 +254,7 @@ describe('Resolution - resolveMatchingOrder', () => {
         match_time: '2024-01-15T00:00:00Z',
       },
     };
-    const merchantIndex = { 'target.com': ['other_key'] };
-    resolution.resolveMatchingOrder(newOrder, orders, {}, {}, merchantIndex, stats);
+    resolution.resolveMatchingOrder(newOrder, orders, stats);
     assertEqual(stats.no_match, 1, 'Tracks no_match');
   });
 });
@@ -343,13 +282,9 @@ describe('Resolution - tracking-number conflict guard', () => {
       match_time: '2024-01-10T00:00:00Z',
     };
     const orders = { charmin_jan01: existing };
-    // Only the existing order's tracking is indexed; the new one's TRK-BBB is
-    // not, so the identity-tracking match can't fire — it falls to fuzzy.
-    const trackingIndex = { 'TRK-AAA': 'charmin_jan01' };
-    const merchantIndex = { 'amazon.com': ['charmin_jan01'] };
 
     const result = resolution.resolveMatchingOrder(
-      newOrder, orders, {}, trackingIndex, merchantIndex, {}
+      newOrder, orders
     );
     assertEqual(result, null,
       'Different tracking numbers mean different orders — must not fuzzy-merge');
@@ -374,12 +309,118 @@ describe('Resolution - tracking-number conflict guard', () => {
       match_time: '2024-01-03T00:00:00Z',
     };
     const orders = { order_confirm: confirmation };
-    const merchantIndex = { 'boutique.com': ['order_confirm'] };
 
     const result = resolution.resolveMatchingOrder(
-      shipping, orders, {}, {}, merchantIndex, {}
+      shipping, orders
     );
     assertEqual(result, 'order_confirm',
       'One-sided tracking does not block a legit same-order fuzzy merge');
+  });
+});
+
+describe('Resolution - an email without an order number', () => {
+  const at = (day) => new Date(Date.UTC(2026, 10, day, 17)).toISOString();
+  const order = (order_key, item_summary, day, more = {}) => ({
+    order_key,
+    order_id: order_key,
+    merchant_domain: 'thistle.example',
+    item_summary,
+    purchase_date: at(day),
+    match_time: at(day),
+    order_status: 'active',
+    source_email_ids: [`${order_key}-ordered`],
+    ...more,
+  });
+  const email = (item_summary, day, more = {}) => ({
+    ...order('new', item_summary, day), order_id: undefined, source_email_ids: ['new'], ...more,
+  });
+  const orderOf = (incoming, ...stored) => resolution.resolveMatchingOrder(
+    incoming,
+    Object.fromEntries(stored.map((o) => [o.order_key, o])),
+  );
+
+  it('is not about the same dress in another size or color', () => {
+    const small = order('A1', 'Satin Slip Dress - Navy / S', 1);
+    assertEqual(orderOf(email('Satin Slip Dress - Navy / M', 5), small), null, 'Another size');
+    assertEqual(orderOf(email('Satin Slip Dress - Olive / S', 5), small), null, 'Another color');
+    assertEqual(orderOf(email('Satin Slip Dress (Navy) Size: S', 5), small), 'A1', 'The same, written differently');
+  });
+
+  it('is about the same item if only the wording differs', () => {
+    const stored = [
+      order('A1', 'Harbor Cardigan in Driftwood, medium', 1),
+      order('A2', 'Harbor Cardigan in Fog, medium', 2),
+      order('A3', 'Harbor Cardigan in Driftwood, X-Large', 3),
+      order('A4', 'Harbor Pullover in Driftwood, medium', 4),
+    ];
+    for (const [text, expected] of [
+      ['Harbor Cardigan (Driftwood, medium)', 'A1'],
+      ['Harbor Cardigan - Driftwood / M', 'A1'],
+      ['Harbor Cardigan (Fog, medium)', 'A2'],
+      ['Harbor Cardigan (Driftwood, XL)', 'A3'],
+      ['Harbor Pullover (Driftwood, medium)', 'A4'],
+      ['Harbor Pullover', 'A4'],
+      ['Harbor Cardigan (Driftwood, large)', null],
+      ['Harbor Cardigan (Fog, small)', null],
+    ]) assertEqual(orderOf(email(text, 6), ...stored), expected, text);
+  });
+
+  it('is about the order whose items fit best', () => {
+    const stored = [
+      order('A1', 'Ribbed Tank Dress - Black / S', 1),
+      order('A2', 'Ribbed Tank - Black / S', 2),
+      order('A3', 'Ribbed Tank - Black / S, Linen Short - Olive / S', 3),
+    ];
+    assertEqual(orderOf(email('Ribbed Tank - Black / S', 6), ...stored), 'A2', 'Only the tank');
+    assertEqual(orderOf(email('Ribbed Tank', 6), ...stored), 'A2', 'Without its color and size');
+    assertEqual(orderOf(email('Linen Short - Olive / S', 6), ...stored), 'A3', 'One of two packages');
+  });
+
+  it('is about the order that has not arrived, if the same thing was ordered twice', () => {
+    const first = order('A1', 'Ribbed Tank - Black / S', 1, { delivery_date: at(4) });
+    const second = order('A2', 'Ribbed Tank - Black / S', 8);
+    const arrived = email('Ribbed Tank - Black / S', 12, { delivery_date: at(12) });
+    assertEqual(orderOf(arrived, first, second), 'A2', 'Arrived');
+    assertEqual(orderOf(email('Ribbed Tank - Black / S', 9), first, second), 'A2', 'Shipped');
+  });
+
+  it('is not about an order placed after it was sent', () => {
+    assertEqual(orderOf(email('Ribbed Tank - Black / S', 5), order('A1', 'Ribbed Tank - Black / S', 8)), null, 'Too early');
+  });
+
+  it('is about a parcel that was expected weeks after the order', () => {
+    const preorder = order('A1', 'Wool Coat - Camel / S', 1, { estimated_delivery_date: at(28) });
+    assertEqual(orderOf(email('Wool Coat - Camel / S', 29), preorder), 'A1', 'As expected');
+  });
+
+  it('names no item: is about the only order it can be about', () => {
+    const [one, two] = [order('A1', 'Wool Coat', 1), order('A2', 'Ribbed Tank', 2)];
+    assertEqual(orderOf(email('Purchase', 5), one), 'A1', 'One order');
+    assertEqual(orderOf(email('Purchase', 5), one, two), null, 'Two orders');
+  });
+});
+
+describe('Resolution - two shops that use the same order number', () => {
+  const order = (merchant, order_id, more = {}) => ({
+    order_key: `${merchant}::${order_id}`,
+    order_id,
+    merchant_domain: merchant,
+    merchant_display_name: merchant,
+    item_summary: 'Linen Dress',
+    ...more,
+  });
+  const matches = (one, other) => resolution.resolveMatchingOrder(
+    { ...one, order_key: 'new' }, { [other.order_key]: other },
+  ) === other.order_key;
+
+  it('keeps them apart if the number is short', () => {
+    assertEqual(matches(order('thistle.example', '1187'), order('bramble.example', '1187')), false, 'Two shops');
+    assertEqual(matches(order('thistle.example', '1187'), order('thistle.example', '1187')), true, 'One shop');
+  });
+
+  it('knows a shop that writes from two addresses', () => {
+    const name = { merchant_display_name: 'ILIA Beauty' };
+    assertEqual(matches(order('iliabeauty.com', '1187', name), order('shopifyemail.com', '1187', name)), true, 'The same name');
+    assertEqual(matches(order('iliabeauty.com', 'ILIA-12345'), order('shopifyemail.com', 'ilia-12345')), true, 'A long number');
   });
 });

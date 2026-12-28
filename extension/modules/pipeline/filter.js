@@ -194,7 +194,9 @@ const BLOCKED_DOMAINS = {
 
 /**
  * Keywords in subject/snippet that indicate non-returnable categories.
- * These are checked even if domain is not in blocklist.
+ * These are checked even if domain is not in blocklist, so they must not be
+ * words that an order can have: there is a "Midnight Renewal Cream", and "Please
+ * keep your order number". What gets through, the backend still checks.
  */
 const BLOCKED_KEYWORDS = {
   // Digital purchases & services
@@ -211,7 +213,9 @@ const BLOCKED_KEYWORDS = {
     'your membership',
     'monthly plan',
     'annual plan',
-    'renewal',
+    'renewal notice',
+    'renewal reminder',
+    'your renewal',
     'auto-renewal',
     'prime video',
     'watch now',
@@ -223,8 +227,7 @@ const BLOCKED_KEYWORDS = {
     'e-sim',
     'protection plan',
     'protection plan terms',
-    'terms and conditions',
-    'keep your',
+    'keep your plan',
     'open drawing',
   ],
 
@@ -232,7 +235,7 @@ const BLOCKED_KEYWORDS = {
   groceries: [
     'grocery',
     'groceries',
-    'produce',
+    'fresh produce',
     'fresh food',
     'meal kit',
     'food delivery',

@@ -67,6 +67,31 @@ describe('Cancelled mail - privacy', () => {
 });
 
 describe('Cancelled mail - it still works', () => {
+  for (const [number, subject, body] of [
+    ['902099465521', 'Your order 902099465521 has been canceled', 'You have not been charged.'],
+    ['BBY01-806600112233', 'Order canceled', 'Your order has been canceled.\n\nOrder number: BBY01-806600112233'],
+    ['1187', 'Your order has been cancelled', 'Order #1187 has been cancelled as you asked.'],
+  ]) {
+    it(`knows the order numbers of other shops: ${number}`, async () => {
+      const app = makeApp();
+      const order = (shop) => ({
+        order_key: shop,
+        order_id: number,
+        order_status: 'active',
+        merchant_domain: `${shop}.example`,
+        merchant_display_name: shop,
+        source_email_ids: [],
+      });
+      app.gmail.receive('cancelled', { from: 'Thistle <orders@thistle.example>', subject, body, purchase: false });
+      await app.store.upsertOrder(order('thistle'));
+      if (number === '1187') await app.store.upsertOrder(order('bramble'));
+      await app.scan();
+      const status = Object.fromEntries((await app.store.getAllOrders()).map((o) => [o.order_key, o.order_status]));
+      assertEqual(status.thistle, 'cancelled', 'Cancelled');
+      if (number === '1187') assertEqual(status.bramble, 'active', 'Another shop with the same number');
+    });
+  }
+
   it('stops tracking the order when only the text of the email names it', async () => {
     const app = await makeCancelledOrder();
 
@@ -259,8 +284,8 @@ describe('Cancelled mail - the same item ordered again', () => {
   }
 });
 
-describe('Cancelled mail - wording', () => {
-  const N = ORDER_ID;
+for (const N of [ORDER_ID, '1187', '902099465521', 'BBY01-806600112233']) {
+describe(`Cancelled mail - wording, order ${N}`, () => {
   const { findCancelledOrders } = loadModuleFunctions('modules/sync/scanner.js');
 
   const cancelled = [
@@ -275,11 +300,12 @@ describe('Cancelled mail - wording', () => {
     ['Your cancellation', `Your order has been successfully canceled. You just canceled order #${N}.`],
     ['Your cancellation', `We’ve cancelled your order ${N}. You will not be charged.`],
     ['Your cancellation', `We're sorry. Your order ${N} was\ncancelled because we were unable to process your payment.`],
+    [`Your Thistle & Co. order ${N} has been cancelled`, ''],
     ['Your cancellation', `We have cancelled your order as per customer's request. Order number: ${N}`],
   ];
   for (const [subject, body] of cancelled) {
     it(`cancels: ${subject} / ${body.replace(/\s+/g, ' ')}`, () => {
-      assertEqual(findCancelledOrders(subject, body), [N], 'The order is cancelled');
+      assertEqual(findCancelledOrders(subject, body, 'Thistle & Co.'), [N], 'The order is cancelled');
     });
   }
 
@@ -340,6 +366,8 @@ describe('Cancelled mail - wording', () => {
     `Express delivery for your recent order ${N} was cancelled. It will arrive Friday.`,
     `The return for your recent order ${N} was cancelled.`,
     `Order ${N}: 1 item cancelled`,
+    `Your order has been cancelled. Call 800-555-0148 or write to 12 Main St, New York, NY 10001.`,
+    `Your orders ${N} and 51188 are here. Your order has been cancelled.`,
     ``,
   ];
   it('ignores what an order confirmation says about cancellations', () => {
@@ -353,3 +381,4 @@ describe('Cancelled mail - wording', () => {
     });
   }
 });
+}
